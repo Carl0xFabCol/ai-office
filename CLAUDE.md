@@ -18,6 +18,11 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   Cada fuente entra por un adaptador que traduce al formato común.
   - `src/adapters/claude-code/`: hooks (`hooks.ts`), OpenTelemetry (`otlp.ts`) y reglas de
     resumen (`summarize.ts`). Único código que conoce los nombres y campos de Claude Code.
+  - `src/roles.ts`, `src/pipeline.ts` y `src/routes/office.ts`: roles (agentes con nombre que se
+    escriben en `.claude/agents/<id>.md` del proyecto con `adapters/claude-code/agent-files.ts`) y
+    fases del pipeline con condiciones de salida evaluadas a partir de eventos (reglas en
+    `packages/shared/src/pipeline.ts`, compartidas con el modo `?demo`). En `SessionStart` el hook
+    responde con el rol y la fase actual como `additionalContext`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).

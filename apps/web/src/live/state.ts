@@ -1,9 +1,13 @@
 import {
+  applyTaskEvent,
   MAIN_AGENT_ID,
   type AgentEvent,
   type AgentSummary,
+  type PhaseView,
+  type Role,
   type SessionSummary,
   type Snapshot,
+  type TaskSummary,
 } from '@ai-office/shared';
 
 /**
@@ -35,12 +39,24 @@ export interface LiveState {
   agents: Record<string, Record<string, AgentView>>;
   /** Eventos recientes, del más nuevo al más antiguo. */
   events: AgentEvent[];
+  roles: Role[];
+  phases: PhaseView[];
+  tasks: TaskSummary[];
 }
 
 export const MAX_EVENTS = 400;
 const MAX_RECENT = 8;
 
-export const emptyState: LiveState = { sessions: {}, agents: {}, events: [] };
+export const MAX_TASKS = 500;
+
+export const emptyState: LiveState = {
+  sessions: {},
+  agents: {},
+  events: [],
+  roles: [],
+  phases: [],
+  tasks: [],
+};
 
 const later = (a: string, b: string) => (a > b ? a : b);
 
@@ -112,8 +128,15 @@ export function applyEvent(state: LiveState, event: AgentEvent, countUsage = tru
     if (event.model) session.model = event.model;
   }
   if (event.kind === 'session.ended') session.endedAt = event.ts;
-  if (event.kind === 'approval.requested') session.pendingApproval = true;
-  else if (CLEARS_APPROVAL.has(event.kind)) session.pendingApproval = false;
+  // Los avisos del pipeline se muestran desde las fases; no son un permiso de Claude Code.
+  if (event.kind === 'approval.requested' && event.source !== 'pipeline') {
+    session.pendingApproval = true;
+  } else if (CLEARS_APPROVAL.has(event.kind)) session.pendingApproval = false;
+
+  // Los avisos del pipeline no son trabajo de ningún agente.
+  if (event.source === 'pipeline') {
+    return { ...state, sessions: { ...state.sessions, [event.session]: session } };
+  }
 
   const agentId = event.agent.id ?? MAIN_AGENT_ID;
   let sessionAgents = { ...(state.agents[event.session] ?? {}) };
@@ -157,9 +180,9 @@ export function applyEvent(state: LiveState, event: AgentEvent, countUsage = tru
   }
 
   return {
+    ...state,
     sessions: { ...state.sessions, [event.session]: session },
     agents: { ...state.agents, [event.session]: sessionAgents },
-    events: state.events,
   };
 }
 
@@ -172,6 +195,8 @@ export function applyEvents(state: LiveState, events: AgentEvent[]): LiveState {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
     next = applyEvent(next, event);
+    const tasks = applyTaskEvent(next.tasks, event);
+    if (tasks !== next.tasks) next = { ...next, tasks: tasks.slice(-MAX_TASKS) };
     fresh.push(event);
   }
   if (fresh.length === 0) return state;
@@ -186,6 +211,9 @@ export function fromSnapshot(snapshot: Snapshot): LiveState {
     ),
     agents: {},
     events: snapshot.events.slice(0, MAX_EVENTS),
+    roles: snapshot.roles,
+    phases: snapshot.phases,
+    tasks: snapshot.tasks,
   };
   for (const a of snapshot.agents) {
     state.agents[a.sessionId] = { ...(state.agents[a.sessionId] ?? {}), [a.id]: toAgentView(a) };
@@ -213,4 +241,20 @@ export function latestSessionId(state: LiveState): string | null {
     if (!best || s.lastEventAt > best.lastEventAt) best = s;
   }
   return best?.id ?? null;
+}
+
+/** Proyectos conocidos: los de las sesiones y los que tienen pipeline. */
+export function knownProjects(state: LiveState): string[] {
+  const projects = new Set<string>();
+  for (const s of Object.values(state.sessions)) {
+    if (s.project !== 'desconocido') projects.add(s.project);
+  }
+  for (const p of state.phases) projects.add(p.project);
+  return [...projects].sort();
+}
+
+/** Fases de un proyecto en orden. */
+export function projectPhases(state: LiveState, project: string | null): PhaseView[] {
+  if (!project) return [];
+  return state.phases.filter((p) => p.project === project).sort((a, b) => a.order - b.order);
 }

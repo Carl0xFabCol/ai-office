@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { generateSampleEvents, type AgentEvent, type LiveMessage } from '@ai-office/shared';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  generateSampleEvents,
+  samplePhases,
+  type AgentEvent,
+  type LiveMessage,
+} from '@ai-office/shared';
+import { demoActions, serverActions, type OfficeActions } from './actions.js';
+import { advanceAll, demoRoles, evaluateAll } from './pipeline.js';
 import { applyEvents, emptyState, fromSnapshot, type LiveState } from './state.js';
 
 export type Connection = 'connecting' | 'live' | 'offline' | 'demo';
@@ -7,9 +14,11 @@ export type Connection = 'connecting' | 'live' | 'offline' | 'demo';
 export interface Live {
   state: LiveState;
   connection: Connection;
+  actions: OfficeActions;
 }
 
 const DEMO_STEP_MS = 1500;
+export const DEMO_PROJECT = '/proyectos/dex-staking';
 const MAX_BACKOFF_MS = 15_000;
 
 function liveUrl(): string {
@@ -23,8 +32,23 @@ export function demoRound(round: number, start: Date): AgentEvent[] {
     start,
     stepMs: DEMO_STEP_MS,
     session: `demo-${round}`,
-    project: '/proyectos/dex-staking',
+    project: DEMO_PROJECT,
   }).map((event) => ({ ...event, id: `demo_${round}_${event.id}` }));
+}
+
+/** Estado inicial de la demostración: roles por defecto y el pipeline de ejemplo. */
+export function demoState(start: Date): LiveState {
+  return {
+    ...emptyState,
+    roles: demoRoles(start),
+    phases: evaluateAll(samplePhases({ start, project: DEMO_PROJECT }), []),
+  };
+}
+
+/** Aplica un evento de la demostración y reevalúa el pipeline como haría el servicio. */
+export function applyDemoEvent(state: LiveState, event: AgentEvent): LiveState {
+  const next = applyEvents(state, [event]);
+  return { ...next, phases: advanceAll(next.phases, next.events, event.ts) };
 }
 
 /** Reproduce el guion de ejemplo en bucle, un evento cada `DEMO_STEP_MS`. */
@@ -33,14 +57,21 @@ function useDemo(enabled: boolean, setState: (fn: (s: LiveState) => LiveState) =
     if (!enabled) return;
     let round = 0;
     let queue = demoRound(round, new Date());
+    setState(() => demoState(new Date()));
     const timer = setInterval(() => {
       const event = queue.shift();
       if (event) {
-        setState((s) => applyEvents(s, [{ ...event, ts: new Date().toISOString() }]));
+        setState((s) => applyDemoEvent(s, { ...event, ts: new Date().toISOString() }));
       }
       if (queue.length === 0) {
         round += 1;
         queue = demoRound(round, new Date());
+        // Cada vuelta empieza la fase de Implementación de nuevo.
+        const start = new Date(Date.now() + DEMO_STEP_MS / 2);
+        setState((s) => ({
+          ...s,
+          phases: evaluateAll(samplePhases({ start, project: DEMO_PROJECT }), s.events),
+        }));
       }
     }, DEMO_STEP_MS);
     return () => clearInterval(timer);
@@ -70,8 +101,12 @@ export function useLive(demo: boolean): Live {
           attempts = 0;
           setConnection('live');
           setState(fromSnapshot(data.snapshot));
-        } else {
+        } else if (data.type === 'events') {
           setState((s) => applyEvents(s, data.events));
+        } else if (data.type === 'roles') {
+          setState((s) => ({ ...s, roles: data.roles }));
+        } else {
+          setState((s) => ({ ...s, phases: data.phases }));
         }
       };
       socket.onclose = () => {
@@ -91,5 +126,7 @@ export function useLive(demo: boolean): Live {
     };
   }, [demo]);
 
-  return { state, connection };
+  const actions = useMemo(() => (demo ? demoActions(setState) : serverActions), [demo]);
+
+  return { state, connection, actions };
 }

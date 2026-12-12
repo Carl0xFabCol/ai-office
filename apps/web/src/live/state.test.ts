@@ -18,8 +18,8 @@ describe('estado en vivo', () => {
       ['a1c0ntr4', 'a7e57e12', 'a9da9901', 'aexp1015', 'main'].sort(),
     );
     expect(agents['a7e57e12']).toMatchObject({ parentId: 'a1c0ntr4', status: 'ended', errors: 1 });
-    expect(agents['a1c0ntr4']).toMatchObject({ parentId: 'main', status: 'active', steps: 2 });
-    expect(agents['a1c0ntr4']!.lastSummary).toBe('Edit contracts/StakingPool.sol +38 −12');
+    expect(agents['a1c0ntr4']).toMatchObject({ parentId: 'main', status: 'ended', steps: 4 });
+    expect(agents['a1c0ntr4']!.lastSummary).toBe('Subagente dev-contratos terminado');
     // El consumo no cuenta como paso ni cambia el último resumen.
     expect(agents['a9da9901']!.lastSummary).toBe('Edit src/hooks/useStake.ts +21 −4');
     expect(agents['a9da9901']!.tokensOut).toBe(480);
@@ -93,12 +93,16 @@ describe('estado en vivo', () => {
         },
       ],
       events,
+      roles: [],
+      phases: [],
+      tasks: [],
     };
     const state = fromSnapshot(snapshot);
     expect(state.sessions['sample-session']!.tokensIn).toBe(7300);
     expect(state.agents['sample-session']!['a1c0ntr4']).toMatchObject({
       tokensIn: 4200,
-      lastSummary: 'Edit contracts/StakingPool.sol +38 −12',
+      status: 'active',
+      lastSummary: 'Subagente dev-contratos terminado',
     });
     expect(latestSessionId(state)).toBe('sample-session');
   });

@@ -37,7 +37,7 @@ describe('hookToEvent', () => {
     expect(hookToEvent(hooks.bashFailure, ctx)).toMatchObject({
       kind: 'tool.finished',
       status: 'error',
-      summary: 'Bash: Ejecutar tests: falló (código 1)',
+      summary: 'Bash (pruebas): Ejecutar tests: falló (código 1)',
       durationMs: 4187,
     });
     expect(hookToEvent(hooks.permission, ctx)).toMatchObject({

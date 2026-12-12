@@ -33,6 +33,7 @@ export const events = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
     index('events_session_ts').on(t.workspaceId, t.sessionId, t.ts),
+    index('events_project_ts').on(t.workspaceId, t.project, t.ts),
   ],
 );
 
@@ -67,4 +68,46 @@ export const agents = sqliteTable(
     lastEventAt: text('last_event_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.sessionId, t.id] })],
+);
+
+/** Roles: agentes con nombre que se escriben en `.claude/agents/<id>.md` del proyecto. */
+export const roles = sqliteTable(
+  'roles',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    /** Lista JSON de herramientas, o null para heredarlas todas. */
+    tools: text('tools'),
+    model: text('model'),
+    instructions: text('instructions').notNull(),
+    position: integer('position').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** Fases del pipeline de cada proyecto. */
+export const phases = sqliteTable(
+  'phases',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    project: text('project').notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    name: text('name').notNull(),
+    goal: text('goal').notNull(),
+    /** Lista JSON de condiciones de salida. */
+    conditions: text('conditions').notNull(),
+    status: text('status').notNull(),
+    startedAt: text('started_at'),
+    completedAt: text('completed_at'),
+    approvedAt: text('approved_at'),
+    approvalRequestedAt: text('approval_requested_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    index('phases_project_order').on(t.workspaceId, t.project, t.sortOrder),
+  ],
 );

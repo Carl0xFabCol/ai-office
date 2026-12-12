@@ -33,10 +33,10 @@ export function Settings({ theme, onTheme, demo }: Props) {
           <h2>Conexión con Claude Code</h2>
         </header>
         <p>Instala los hooks y la telemetría en tu configuración de usuario de Claude Code:</p>
-        <pre>pnpm --filter @ai-office/server setup install</pre>
+        <pre>pnpm hooks:install</pre>
         <p className="muted">
-          Para quitarlos: <code>setup uninstall</code>. Se guarda una copia de seguridad del archivo
-          antes de cada cambio.
+          Para quitarlos: <code>pnpm hooks:uninstall</code>. Se guarda una copia de seguridad del
+          archivo antes de cada cambio.
         </p>
       </section>
       <section className="panel">

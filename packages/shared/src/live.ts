@@ -1,4 +1,6 @@
 import type { AgentEvent } from './events.js';
+import type { PhaseView, TaskSummary } from './pipeline.js';
+import type { Role } from './roles.js';
 
 /** Resumen de una sesión con su consumo acumulado. */
 export interface SessionSummary {
@@ -37,10 +39,17 @@ export interface Snapshot {
   agents: AgentSummary[];
   /** Eventos recientes, del más nuevo al más antiguo. */
   events: AgentEvent[];
+  roles: Role[];
+  /** Fases de todos los proyectos con su progreso. */
+  phases: PhaseView[];
+  tasks: TaskSummary[];
 }
 
 /** Mensajes del canal en vivo (`/api/live`). */
 export type LiveMessage =
-  { type: 'snapshot'; snapshot: Snapshot } | { type: 'events'; events: AgentEvent[] };
+  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'events'; events: AgentEvent[] }
+  | { type: 'roles'; roles: Role[] }
+  | { type: 'phases'; phases: PhaseView[] };
 
 export const MAIN_AGENT_ID = 'main';
