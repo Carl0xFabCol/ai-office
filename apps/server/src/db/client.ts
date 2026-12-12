@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { repairBeforeMigrate, type RepairResult } from './repair.js';
 import * as schema from './schema.js';
 
 export type Db = BetterSQLite3Database<typeof schema>;
@@ -11,6 +12,8 @@ export type Db = BetterSQLite3Database<typeof schema>;
 export interface OpenedDb {
   db: Db;
   close: () => void;
+  /** Tablas que había que conservar o renombrar antes de migrar. */
+  repaired: RepairResult;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +30,7 @@ export function openDb(path: string, migrationsFolder = DEFAULT_MIGRATIONS): Ope
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
+  const repaired = repairBeforeMigrate(sqlite, migrationsFolder);
   migrate(db, { migrationsFolder });
-  return { db, close: () => sqlite.close() };
+  return { db, close: () => sqlite.close(), repaired };
 }
