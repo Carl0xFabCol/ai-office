@@ -8,6 +8,10 @@ export interface ServerConfig {
   home: string;
   dbPath: string;
   workspace: string;
+  /** Carpeta de configuración de Claude Code, donde está su historial. */
+  claudeDir: string;
+  /** Carpeta raíz de proyectos por defecto (se cambia en Ajustes). */
+  projectsRoot: string;
 }
 
 /**
@@ -26,5 +30,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     home,
     dbPath: env.AI_OFFICE_DB ?? join(home, 'ai-office.sqlite'),
     workspace: 'local',
+    claudeDir: env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+    projectsRoot: env.AI_OFFICE_PROJECTS_ROOT ?? join(homedir(), 'Documents'),
   };
 }

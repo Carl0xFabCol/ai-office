@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -18,6 +20,7 @@ import { otlpLogsToEvents } from './adapters/claude-code/otlp.js';
 import type { Db } from './db/client.js';
 import { advancePipeline, listPhaseViews, projectsWithPhases } from './pipeline.js';
 import { getRole, listRoles, seedDefaultRoles } from './roles.js';
+import { registerHistoryRoutes } from './routes/history.js';
 import { registerOfficeRoutes } from './routes/office.js';
 import { sessionContext } from './session-context.js';
 import {
@@ -38,6 +41,10 @@ export interface BuildOptions {
   workspace?: string;
   logger?: boolean;
   now?: () => Date;
+  /** Carpeta de configuración de Claude Code (historial de sesiones). */
+  claudeDir?: string;
+  /** Carpeta raíz de proyectos mientras no se elija otra en Ajustes. */
+  projectsRoot?: string;
 }
 
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -214,6 +221,14 @@ export function buildApp(options: BuildOptions): FastifyInstance {
       advancePipeline(db, workspace, project, now());
       broadcastPhases();
     },
+  });
+
+  registerHistoryRoutes(app, {
+    db,
+    workspace,
+    now,
+    claudeDir: options.claudeDir ?? join(homedir(), '.claude'),
+    defaultProjectsRoot: options.projectsRoot ?? join(homedir(), 'Documents'),
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/sessions', async (request) => ({
