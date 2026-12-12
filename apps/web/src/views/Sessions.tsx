@@ -1,0 +1,69 @@
+import { formatTokens, formatUsd, projectName, timeAgo } from '../live/format.js';
+import type { LiveState } from '../live/state.js';
+
+interface Props {
+  state: LiveState;
+  selectedId: string | null;
+  onOpen: (id: string) => void;
+  now: number;
+}
+
+export function Sessions({ state, selectedId, onOpen, now }: Props) {
+  const sessions = Object.values(state.sessions).sort((a, b) =>
+    a.lastEventAt < b.lastEventAt ? 1 : -1,
+  );
+  return (
+    <section className="panel">
+      <header className="panel-head">
+        <h2>Sesiones</h2>
+        <span className="muted">{sessions.length}</span>
+      </header>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Proyecto</th>
+            <th>Estado</th>
+            <th>Agentes</th>
+            <th>Modelo</th>
+            <th className="num">Tokens</th>
+            <th className="num">Coste</th>
+            <th>Última actividad</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sessions.map((s) => {
+            const agents = Object.values(state.agents[s.id] ?? {});
+            const working = agents.filter((a) => a.status === 'active').length;
+            return (
+              <tr key={s.id} className={s.id === selectedId ? 'selected' : ''}>
+                <td>
+                  <button type="button" className="link-button" onClick={() => onOpen(s.id)}>
+                    {projectName(s.project)}
+                  </button>
+                  <div className="muted mono small">{s.id.slice(0, 8)}</div>
+                </td>
+                <td>
+                  {s.pendingApproval ? (
+                    <span className="pill pill-warn">Aprobación</span>
+                  ) : s.endedAt ? (
+                    <span className="muted">Terminada</span>
+                  ) : (
+                    <span className="pill pill-ok">Activa</span>
+                  )}
+                </td>
+                <td>
+                  {agents.length}
+                  {working > 0 && <span className="ok"> · {working} trabajando</span>}
+                </td>
+                <td className="muted">{s.model ?? '—'}</td>
+                <td className="num">{formatTokens(s.tokensIn + s.tokensOut)}</td>
+                <td className="num">{formatUsd(s.usd)}</td>
+                <td className="muted">{timeAgo(s.lastEventAt, now)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
