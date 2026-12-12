@@ -10,7 +10,7 @@ export function EmptyState({ offline }: { offline: boolean }) {
       ) : (
         <>
           <p>Conecta Claude Code una sola vez y abre una sesión nueva:</p>
-          <pre>pnpm --filter @ai-office/server setup install</pre>
+          <pre>pnpm hooks:install</pre>
           <p>Las sesiones aparecerán aquí en cuanto Claude Code envíe el primer evento.</p>
         </>
       )}

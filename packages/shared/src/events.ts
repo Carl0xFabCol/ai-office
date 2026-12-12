@@ -29,6 +29,8 @@ export const EVENT_SOURCES = [
   'claude-code-hook',
   'claude-code-otel',
   'executor',
+  /** Avisos generados por el pipeline de AI Office (p. ej. fase lista para aprobar). */
+  'pipeline',
   'sample',
 ] as const;
 

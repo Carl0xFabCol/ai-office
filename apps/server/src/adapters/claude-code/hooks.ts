@@ -10,10 +10,23 @@ import { clip, MAX_SUMMARY, summarizeFailure, summarizeTool } from './summarize.
  * `tool_response` y `error`, nada salvo el código de salida.
  */
 
+export interface RoleQuery {
+  session: string;
+  project: string;
+  /** null para el agente principal. */
+  agentId: string | null;
+  /** `agent_type`: el subagente o el agente con el que se lanzó la sesión (`--agent`). */
+  agentType: string | null;
+  /** Es el `SessionStart`, cuando se decide el rol de la sesión. */
+  starting: boolean;
+}
+
 export interface HookContext {
   workspace: string;
   now: () => Date;
   newId?: () => string;
+  /** Decide el rol del agente que envía el hook; sin esta función el rol queda vacío. */
+  roleFor?: (query: RoleQuery) => string | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -184,11 +197,20 @@ export function hookToEvent(input: unknown, ctx: HookContext): AgentEvent | null
   if (!mapped) return null;
 
   const agentId = str(raw, 'agent_id') ?? null;
+  const agentType = str(raw, 'agent_type') ?? null;
+  const project = cwd ?? 'desconocido';
   const agent: AgentRef = {
     id: agentId,
     parent: null,
-    type: str(raw, 'agent_type') ?? null,
-    role: null,
+    type: agentType,
+    role:
+      ctx.roleFor?.({
+        session,
+        project,
+        agentId,
+        agentType,
+        starting: name === 'SessionStart',
+      }) ?? null,
   };
 
   return {
@@ -197,7 +219,7 @@ export function hookToEvent(input: unknown, ctx: HookContext): AgentEvent | null
     source: 'claude-code-hook',
     provider: 'anthropic',
     workspace: ctx.workspace,
-    project: cwd ?? 'desconocido',
+    project,
     session,
     agent,
     kind: mapped.kind,
@@ -207,4 +229,13 @@ export function hookToEvent(input: unknown, ctx: HookContext): AgentEvent | null
     durationMs: mapped.durationMs ?? null,
     model: mapped.model ?? null,
   };
+}
+
+/**
+ * Respuesta del hook `SessionStart` que añade contexto a la sesión (el rol y la fase).
+ * Es solo información: no bloquea ni cambia permisos.
+ */
+export function sessionStartResponse(additionalContext: string | null): Record<string, unknown> {
+  if (!additionalContext) return {};
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } };
 }

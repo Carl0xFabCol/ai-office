@@ -24,12 +24,25 @@ describe('summarizeTool', () => {
   });
 
   it('usa la descripción de Bash o solo el programa, nunca los argumentos', () => {
-    expect(summarizeTool('Bash', { command: 'npm test', description: 'Ejecutar tests' })).toBe(
-      'Bash: Ejecutar tests',
+    expect(summarizeTool('Bash', { command: 'ls -la', description: 'Listar archivos' })).toBe(
+      'Bash: Listar archivos',
     );
     const summary = summarizeTool('Bash', { command: 'curl -H "Authorization: Bearer abc" x.com' });
     expect(summary).toBe('Bash: curl');
     expect(summarizeTool('Bash', { command: 'git commit -m "msg"' })).toBe('Bash: git commit');
+  });
+
+  it('marca las ejecuciones de pruebas', () => {
+    expect(summarizeTool('Bash', { command: 'npm test', description: 'Ejecutar tests' })).toBe(
+      'Bash (pruebas): Ejecutar tests',
+    );
+    expect(summarizeTool('PowerShell', { command: 'pnpm run test -- --run' })).toBe(
+      'PowerShell (pruebas): pnpm run',
+    );
+    expect(summarizeTool('Bash', { command: 'forge test --match-test claimRewards' })).toBe(
+      'Bash (pruebas): forge test',
+    );
+    expect(summarizeTool('Bash', { command: 'git status' })).toBe('Bash: git status');
   });
 
   it('resume Grep, Agent, WebFetch y herramientas MCP', () => {

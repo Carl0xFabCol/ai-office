@@ -1,16 +1,33 @@
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { generateSampleEvents, type AgentEvent, type LiveMessage } from '@ai-office/shared';
-import { hookToEvent, InvalidHookError } from './adapters/claude-code/hooks.js';
+import {
+  generateSampleEvents,
+  type AgentEvent,
+  type LiveMessage,
+  type Snapshot,
+} from '@ai-office/shared';
+import {
+  hookToEvent,
+  InvalidHookError,
+  sessionStartResponse,
+  type RoleQuery,
+} from './adapters/claude-code/hooks.js';
 import { otlpLogsToEvents } from './adapters/claude-code/otlp.js';
 import type { Db } from './db/client.js';
+import { advancePipeline, listPhaseViews, projectsWithPhases } from './pipeline.js';
+import { getRole, listRoles, seedDefaultRoles } from './roles.js';
+import { registerOfficeRoutes } from './routes/office.js';
+import { sessionContext } from './session-context.js';
 import {
   buildSnapshot,
   listAgents,
   listEvents,
   listSessions,
+  listTasks,
   projectForSession,
+  sessionRole,
   storeEvents,
 } from './store.js';
 import { isAuthorized } from './token.js';
@@ -46,23 +63,95 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     }
   });
 
-  // Cada lote de eventos guardado se reenvía a las interfaces conectadas.
+  seedDefaultRoles(db, workspace, now());
+
+  // Cada cambio se reenvía a las interfaces conectadas.
   const bus = new EventEmitter();
   bus.setMaxListeners(100);
+  const broadcast = (message: LiveMessage) => bus.emit('message', message);
+  const broadcastRoles = () => broadcast({ type: 'roles', roles: listRoles(db, workspace) });
+  const broadcastPhases = () =>
+    broadcast({ type: 'phases', phases: listPhaseViews(db, workspace) });
+
+  const PIPELINE_KINDS = new Set<AgentEvent['kind']>([
+    'task.created',
+    'task.completed',
+    'tool.finished',
+  ]);
+
+  /** Evalúa el pipeline de los proyectos afectados y avisa si una fase espera aprobación. */
+  const runPipeline = (batch: AgentEvent[]) => {
+    const withPhases = projectsWithPhases(db, workspace);
+    const touched = new Map<string, AgentEvent>();
+    for (const e of batch) {
+      if (PIPELINE_KINDS.has(e.kind) && withPhases.has(e.project)) touched.set(e.project, e);
+    }
+    if (touched.size === 0) return;
+    const notices: AgentEvent[] = [];
+    for (const [project, trigger] of touched) {
+      const result = advancePipeline(db, workspace, project, now());
+      for (const phase of result.awaitingApproval) {
+        notices.push({
+          id: `evt_${randomUUID()}`,
+          ts: now().toISOString(),
+          source: 'pipeline',
+          provider: 'ai-office',
+          workspace,
+          project,
+          session: trigger.session,
+          agent: { id: null, parent: null, type: null, role: null },
+          kind: 'approval.requested',
+          summary: `Fase ${phase.name} lista: falta tu aprobación`,
+          status: 'pending',
+          usage: null,
+          durationMs: null,
+          model: null,
+        });
+      }
+    }
+    if (notices.length > 0) {
+      storeEvents(db, notices);
+      broadcast({ type: 'events', events: notices });
+    }
+    broadcastPhases();
+  };
+
   const ingest = (batch: AgentEvent[]) => {
     if (batch.length === 0) return;
     storeEvents(db, batch);
-    bus.emit('events', batch);
+    broadcast({ type: 'events', events: batch });
+    runPipeline(batch);
+  };
+
+  const snapshot = (): Snapshot => ({
+    ...buildSnapshot(db, workspace),
+    roles: listRoles(db, workspace),
+    phases: listPhaseViews(db, workspace),
+    tasks: listTasks(db, workspace),
+  });
+
+  /**
+   * Rol de quien envía un hook: el agente con nombre si es un rol (`--agent` o subagente);
+   * si no, el de la sesión. Una sesión sin `--agent` en un proyecto con pipeline coordina.
+   */
+  const roleFor = (q: RoleQuery): string | null => {
+    if (q.agentType && getRole(db, workspace, q.agentType)) return q.agentType;
+    if (q.starting && q.agentId === null) {
+      return projectsWithPhases(db, workspace).has(q.project) &&
+        getRole(db, workspace, 'coordinador')
+        ? 'coordinador'
+        : null;
+    }
+    return sessionRole(db, workspace, q.session);
   };
 
   app.register(websocket);
   app.register(async (scoped) => {
     scoped.get('/api/live', { websocket: true }, (socket) => {
       const send = (message: LiveMessage) => socket.send(JSON.stringify(message));
-      send({ type: 'snapshot', snapshot: buildSnapshot(db, workspace) });
-      const onEvents = (batch: AgentEvent[]) => send({ type: 'events', events: batch });
-      bus.on('events', onEvents);
-      socket.on('close', () => bus.off('events', onEvents));
+      send({ type: 'snapshot', snapshot: snapshot() });
+      bus.on('message', send);
+      socket.on('close', () => bus.off('message', send));
     });
   });
 
@@ -74,12 +163,19 @@ export function buildApp(options: BuildOptions): FastifyInstance {
 
   app.get('/health', async () => ({ status: 'ok', version: '0.1.0' }));
 
-  // Receptor de hooks de Claude Code. Responde enseguida y sin decisiones:
-  // nunca bloquea ni modifica lo que hace Claude Code.
+  // Receptor de hooks de Claude Code. Responde enseguida y sin decisiones: nunca
+  // bloquea ni modifica lo que hace Claude Code. En SessionStart añade el rol y la fase.
   app.post('/hooks', { onRequest: requireToken }, async (request, reply) => {
     try {
-      const event = hookToEvent(request.body, { workspace, now });
+      const event = hookToEvent(request.body, { workspace, now, roleFor });
       if (event) ingest([event]);
+      if (event?.kind === 'session.started') {
+        const role = event.agent.role ? getRole(db, workspace, event.agent.role) : undefined;
+        const phase = listPhaseViews(db, workspace, event.project).find(
+          (p) => p.status === 'active',
+        );
+        return sessionStartResponse(sessionContext(role, phase));
+      }
       return {};
     } catch (error) {
       if (error instanceof InvalidHookError) {
@@ -105,7 +201,20 @@ export function buildApp(options: BuildOptions): FastifyInstance {
   app.post('/v1/metrics', { onRequest: requireToken }, async () => ({}));
   app.post('/v1/traces', { onRequest: requireToken }, async () => ({}));
 
-  app.get('/api/snapshot', async () => buildSnapshot(db, workspace));
+  app.get('/api/snapshot', async () => snapshot());
+
+  app.get('/api/tasks', async () => ({ tasks: listTasks(db, workspace) }));
+
+  registerOfficeRoutes(app, {
+    db,
+    workspace,
+    now,
+    onRolesChanged: broadcastRoles,
+    onPhasesChanged: (project) => {
+      advancePipeline(db, workspace, project, now());
+      broadcastPhases();
+    },
+  });
 
   app.get<{ Querystring: { limit?: string } }>('/api/sessions', async (request) => ({
     sessions: listSessions(db, workspace, clampLimit(request.query.limit, 50)),

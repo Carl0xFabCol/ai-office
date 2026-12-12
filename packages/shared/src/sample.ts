@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentRef, EventKind, EventStatus, Usage } from './events.js';
+import { DEFAULT_PHASES, type Phase } from './pipeline.js';
 
 /**
  * Generador de eventos de ejemplo para desarrollar la interfaz sin Claude Code.
@@ -42,6 +43,7 @@ const SCRIPT: SampleStep[] = [
   { agent: MAIN, kind: 'session.started', summary: 'Sesión iniciada como Coordinador' },
   { agent: MAIN, kind: 'turn.started', summary: 'Prompt: revisar fase de Implementación' },
   { agent: MAIN, kind: 'task.created', summary: 'Tarea creada: Corregir claimRewards' },
+  { agent: MAIN, kind: 'task.created', summary: 'Tarea creada: Eventos de recompensa' },
   { agent: CONTRATOS, kind: 'agent.started', summary: 'Subagente dev-contratos iniciado' },
   { agent: CONTRATOS, kind: 'tool.started', summary: 'Read contracts/StakingPool.sol' },
   {
@@ -91,6 +93,20 @@ const SCRIPT: SampleStep[] = [
     summary: 'Petición al modelo',
     usage: usage(3100, 480, 12000, 0.022),
   },
+  {
+    agent: CONTRATOS,
+    kind: 'tool.finished',
+    summary: 'Edit contracts/StakingPool.sol +6 −2',
+    durationMs: 80,
+  },
+  {
+    agent: CONTRATOS,
+    kind: 'tool.finished',
+    summary: 'Bash: forge test, 45 pasan',
+    durationMs: 8100,
+  },
+  { agent: CONTRATOS, kind: 'agent.ended', summary: 'Subagente dev-contratos terminado' },
+  { agent: MAIN, kind: 'task.completed', summary: 'Tarea completada: Corregir claimRewards' },
   {
     agent: MAIN,
     kind: 'approval.requested',
@@ -144,4 +160,35 @@ export function generateSampleEvents(options: SampleOptions = {}): AgentEvent[] 
     });
   }
   return events;
+}
+
+/**
+ * Pipeline de ejemplo: las dos primeras fases cerradas y Implementación en curso desde
+ * `start`. Con el guion de ejemplo, Implementación acaba esperando aprobación.
+ */
+export function samplePhases(options: { start?: Date; project?: string } = {}): Phase[] {
+  const { start = new Date('2026-12-12T14:00:00.000Z'), project = '/proyectos/dex-staking' } =
+    options;
+  const at = (minutesBefore: number) =>
+    new Date(start.getTime() - minutesBefore * 60_000).toISOString();
+  return DEFAULT_PHASES.map((input, order): Phase => {
+    const status = order < 2 ? 'done' : order === 2 ? 'active' : 'pending';
+    const conditions =
+      input.name === 'Implementación'
+        ? [...input.conditions, { type: 'approval' as const }]
+        : input.conditions;
+    return {
+      ...input,
+      conditions,
+      id: `ph_sample_${order}`,
+      project,
+      order,
+      status,
+      startedAt:
+        order === 0 ? at(180) : order === 1 ? at(90) : order === 2 ? start.toISOString() : null,
+      completedAt: order === 0 ? at(90) : order === 1 ? start.toISOString() : null,
+      approvedAt: order < 2 ? at(order === 0 ? 90 : 1) : null,
+      approvalRequestedAt: null,
+    };
+  });
 }

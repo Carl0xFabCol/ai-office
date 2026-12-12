@@ -14,6 +14,10 @@ export function clip(text: string, max: number): string {
 
 type Input = Record<string, unknown>;
 
+/** Comandos habituales de pruebas (JS, Solidity, Python, Rust, Go). */
+const TEST_COMMAND =
+  /\b(vitest|jest|mocha|pytest|(pnpm|npm|yarn|bun)( run)? test|(forge|hardhat|cargo|go|deno|npx hardhat) test)\b/;
+
 const str = (input: Input, key: string): string | undefined => {
   const value = input[key];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
@@ -25,7 +29,8 @@ const lineCount = (text: string | undefined): number =>
 function shortPath(path: string, cwd: string | undefined): string {
   const normalized = path.replace(/\\/g, '/');
   if (cwd && isAbsolute(normalized)) {
-    const rel = relative(cwd.replace(/\\/g, '/'), normalized);
+    // En Windows `relative` devuelve barras invertidas: se normalizan también.
+    const rel = relative(cwd.replace(/\\/g, '/'), normalized).replace(/\\/g, '/');
     if (rel !== '' && !rel.startsWith('..')) return rel;
   }
   return normalized;
@@ -66,7 +71,9 @@ export function summarizeTool(toolName: string, input: Input, cwd?: string): str
       const description = str(input, 'description');
       const command = str(input, 'command');
       const what = description ?? (command ? commandHead(command) : '');
-      return clip(`${toolName}: ${what}`, MAX_SUMMARY);
+      // Marca las ejecuciones de pruebas para que el pipeline las reconozca.
+      const tests = command !== undefined && TEST_COMMAND.test(command) ? ' (pruebas)' : '';
+      return clip(`${toolName}${tests}: ${what}`, MAX_SUMMARY);
     }
     case 'Grep': {
       const pattern = str(input, 'pattern') ?? '';

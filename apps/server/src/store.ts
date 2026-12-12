@@ -1,10 +1,12 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   agentEventSchema,
+  buildTasks,
   type AgentEvent,
   type AgentSummary,
   type SessionSummary,
   type Snapshot,
+  type TaskSummary,
 } from '@ai-office/shared';
 import type { Db } from './db/client.js';
 import { agents, events, sessions } from './db/schema.js';
@@ -261,11 +263,46 @@ export function listAgentSummaries(
   });
 }
 
+/** Rol del agente principal de una sesión, decidido en su `SessionStart`. */
+export function sessionRole(db: Db, workspace: string, sessionId: string): string | null {
+  const row = db
+    .select({ role: agents.role })
+    .from(agents)
+    .where(
+      and(
+        eq(agents.workspaceId, workspace),
+        eq(agents.sessionId, sessionId),
+        eq(agents.id, MAIN_AGENT),
+      ),
+    )
+    .get();
+  return row?.role ?? null;
+}
+
+/** Tareas a partir de los eventos `task.created` y `task.completed`, las más recientes. */
+export function listTasks(db: Db, workspace: string, limit = 500): TaskSummary[] {
+  const rows = db
+    .select()
+    .from(events)
+    .where(
+      and(
+        eq(events.workspaceId, workspace),
+        inArray(events.kind, ['task.created', 'task.completed']),
+      ),
+    )
+    .orderBy(desc(events.ts))
+    .limit(limit * 2)
+    .all();
+  return buildTasks(rows.map(rowToEvent)).slice(-limit);
+}
+
+export type EventSnapshot = Pick<Snapshot, 'sessions' | 'agents' | 'events'>;
+
 export function buildSnapshot(
   db: Db,
   workspace: string,
   opts: { sessions?: number; events?: number } = {},
-): Snapshot {
+): EventSnapshot {
   const sessionList = listSessions(db, workspace, opts.sessions ?? 20);
   const ids = sessionList.map((s) => s.id);
   const recent =

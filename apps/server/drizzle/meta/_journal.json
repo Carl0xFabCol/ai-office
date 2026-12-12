@@ -8,6 +8,13 @@
       "when": 1797085552502,
       "tag": "0000_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797088307482,
+      "tag": "0001_roles_pipeline",
+      "breakpoints": true
     }
   ]
 }

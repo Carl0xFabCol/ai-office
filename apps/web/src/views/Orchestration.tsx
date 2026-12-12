@@ -4,18 +4,29 @@ import { ActivityList } from '../components/ActivityList.js';
 import { AgentDetail } from '../components/AgentDetail.js';
 import { AgentMap } from '../components/AgentMap.js';
 import { OutputLog } from '../components/OutputLog.js';
+import { PipelineStrip } from '../components/PipelineStrip.js';
 import { agentLabel } from '../live/format.js';
-import type { LiveState } from '../live/state.js';
+import { projectPhases, type LiveState } from '../live/state.js';
 
 interface Props {
   state: LiveState;
   sessionId: string;
   selectedAgent: string | null;
   onSelectAgent: (id: string | null) => void;
+  onOpenPipeline: () => void;
+  onApprovePhase: (id: string) => void;
   now: number;
 }
 
-export function Orchestration({ state, sessionId, selectedAgent, onSelectAgent, now }: Props) {
+export function Orchestration({
+  state,
+  sessionId,
+  selectedAgent,
+  onSelectAgent,
+  onOpenPipeline,
+  onApprovePhase,
+  now,
+}: Props) {
   const agentsById = state.agents[sessionId];
   const agents = useMemo(() => Object.values(agentsById ?? {}), [agentsById]);
   const events = useMemo(
@@ -25,9 +36,13 @@ export function Orchestration({ state, sessionId, selectedAgent, onSelectAgent, 
   const selected = selectedAgent ? agentsById?.[selectedAgent] : undefined;
   const parent = selected ? agentsById?.[selected.parentId ?? MAIN_AGENT_ID] : undefined;
   const session = state.sessions[sessionId];
+  const phases = projectPhases(state, session?.project ?? null);
 
   return (
     <div className="orchestration">
+      {phases.length > 0 && (
+        <PipelineStrip phases={phases} onOpen={onOpenPipeline} onApprove={onApprovePhase} />
+      )}
       {session?.pendingApproval && (
         <div className="banner-warn" role="status">
           <span className="dot" /> Claude Code está esperando tu aprobación en esta sesión.

@@ -10,7 +10,7 @@ describe('loadConfig', () => {
     expect(loadConfig({ AI_OFFICE_HOME: '/tmp/x' })).toMatchObject({
       host: '127.0.0.1',
       port: 4100,
-      dbPath: '/tmp/x/ai-office.sqlite',
+      dbPath: join('/tmp/x', 'ai-office.sqlite'),
     });
   });
 
@@ -26,7 +26,10 @@ describe('token', () => {
     expect(token).toMatch(/^[0-9a-f]{64}$/);
     expect(loadOrCreateToken(home)).toBe(token);
     expect(readFileSync(join(home, 'token'), 'utf8').trim()).toBe(token);
-    expect(statSync(join(home, 'token')).mode & 0o777).toBe(0o600);
+    // Windows no tiene permisos POSIX: allí el archivo queda en la carpeta del usuario.
+    if (process.platform !== 'win32') {
+      expect(statSync(join(home, 'token')).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('compara la cabecera Authorization', () => {

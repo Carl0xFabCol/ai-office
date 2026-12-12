@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Orchestration } from './views/Orchestration.js';
+import { Pipeline } from './views/Pipeline.js';
+import { Roles } from './views/Roles.js';
 import { Sessions } from './views/Sessions.js';
 import { Settings } from './views/Settings.js';
+import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
 import { formatTokens, formatUsd, projectName } from './live/format.js';
-import { latestSessionId } from './live/state.js';
+import { knownProjects, latestSessionId, projectPhases } from './live/state.js';
 import { useLive, type Connection } from './live/useLive.js';
 import { useNow } from './live/useNow.js';
 
 export type Theme = 'dark' | 'light';
-type View = 'orchestration' | 'sessions' | 'usage' | 'settings';
+type View = 'orchestration' | 'pipeline' | 'tasks' | 'roles' | 'sessions' | 'usage' | 'settings';
 
 const NAV: { id: View; label: string }[] = [
   { id: 'orchestration', label: 'Orquestación' },
+  { id: 'pipeline', label: 'Pipeline' },
+  { id: 'tasks', label: 'Tareas' },
+  { id: 'roles', label: 'Roles' },
   { id: 'sessions', label: 'Sesiones' },
   { id: 'usage', label: 'Consumo' },
   { id: 'settings', label: 'Ajustes' },
 ];
-const LATER = ['Roles', 'Pipeline', 'Tareas'];
 
 const CONNECTION: Record<Connection, { label: string; className: string }> = {
   live: { label: 'En vivo', className: 'pill pill-ok' },
@@ -40,7 +45,8 @@ export function App() {
   const [view, setView] = useState<View>('orchestration');
   const [chosenSession, setChosenSession] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
-  const { state, connection } = useLive(isDemo);
+  const [chosenProject, setChosenProject] = useState<string | null>(null);
+  const { state, connection, actions } = useLive(isDemo);
   const now = useNow();
 
   useEffect(() => {
@@ -52,9 +58,19 @@ export function App() {
   const sessionId =
     chosenSession && state.sessions[chosenSession] ? chosenSession : latestSessionId(state);
   const session = sessionId ? state.sessions[sessionId] : undefined;
+  // Roles, pipeline y tareas trabajan sobre el proyecto de la sesión, salvo que elijas otro.
+  const sessionProject = session && session.project !== 'desconocido' ? session.project : null;
+  const project = chosenProject ?? sessionProject ?? state.phases[0]?.project ?? null;
+  const phases = projectPhases(state, project);
+  const waitingPhase = projectPhases(state, sessionProject).find((p) => p.awaitingApproval);
+  const approvePhase = useCallback(
+    (id: string) => void actions.approvePhase(id).catch(() => undefined),
+    [actions],
+  );
 
   const openSession = useCallback((id: string) => {
     setChosenSession(id);
+    setChosenProject(null);
     setSelectedAgent(null);
     setView('orchestration');
   }, []);
@@ -79,13 +95,15 @@ export function App() {
             {item.label}
           </button>
         ))}
-        <div className="nav-later">
-          {LATER.map((label) => (
-            <span key={label} className="nav-item disabled" title="Llega en la fase 3">
-              {label} <span className="small">fase 3</span>
-            </span>
-          ))}
-        </div>
+        {waitingPhase && (
+          <button
+            type="button"
+            className="nav-alert pill pill-warn"
+            onClick={() => setView('pipeline')}
+          >
+            <span className="dot" /> {waitingPhase.name}: aprobar
+          </button>
+        )}
       </nav>
       <div className="main">
         <header className="header">
@@ -96,6 +114,7 @@ export function App() {
                 value={sessionId ?? ''}
                 onChange={(e) => {
                   setChosenSession(e.target.value);
+                  setChosenProject(null);
                   setSelectedAgent(null);
                 }}
               >
@@ -117,6 +136,9 @@ export function App() {
             </span>
           )}
           {session?.pendingApproval && <span className="pill pill-warn">Aprobación pendiente</span>}
+          {waitingPhase && !session?.pendingApproval && (
+            <span className="pill pill-warn">Fase {waitingPhase.name}: aprobación pendiente</span>
+          )}
           <span className="spacer" />
           <span className={conn.className} role="status">
             <span className="dot" />
@@ -133,6 +155,24 @@ export function App() {
         <main className="content">
           {view === 'settings' ? (
             <Settings theme={theme} onTheme={setTheme} demo={isDemo} />
+          ) : view === 'roles' ? (
+            <Roles
+              roles={state.roles}
+              project={project}
+              projects={knownProjects(state)}
+              onProject={setChosenProject}
+              actions={actions}
+            />
+          ) : view === 'pipeline' ? (
+            <Pipeline
+              project={project}
+              projects={knownProjects(state)}
+              onProject={setChosenProject}
+              phases={phases}
+              actions={actions}
+            />
+          ) : view === 'tasks' ? (
+            <Tasks tasks={state.tasks} phases={state.phases} project={project} now={now} />
           ) : !sessionId ? (
             <EmptyState offline={connection === 'offline'} />
           ) : view === 'orchestration' ? (
@@ -141,6 +181,8 @@ export function App() {
               sessionId={sessionId}
               selectedAgent={selectedAgent}
               onSelectAgent={setSelectedAgent}
+              onOpenPipeline={() => setView('pipeline')}
+              onApprovePhase={approvePhase}
               now={now}
             />
           ) : view === 'sessions' ? (
