@@ -60,7 +60,7 @@ const SECTIONS: { id: View; what: string; how: string }[] = [
   {
     id: 'projects',
     what: 'Tus carpetas de proyecto: las que ya tienen sesiones de Claude Code y las subcarpetas de la carpeta de proyectos. Dentro de cada una, sus sesiones pasadas y abiertas, y la conversación completa de cada sesión.',
-    how: 'Pulsa un proyecto para ver sus sesiones y una sesión para leer la conversación. Elegir un proyecto también lo elige en Roles, Pipeline y Tareas. La carpeta de proyectos se cambia en Ajustes.',
+    how: 'Pulsa un proyecto para ver sus sesiones y una sesión para leer la conversación. «Nueva sesión» lanza Claude Code en el proyecto con un rol, un modelo y un modo de permisos. Escribe abajo para seguir una sesión: si está cerrada se reanuda, y si está abierta en otra ventana se escribe en una copia. Las herramientas que piden permiso aparecen en ámbar con Permitir y Denegar.',
   },
   {
     id: 'orchestration',

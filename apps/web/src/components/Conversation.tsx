@@ -10,15 +10,32 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import type { ConversationMessage, ConversationPage, ToolCall } from '@ai-office/shared';
+import type {
+  ConversationMessage,
+  ConversationPage,
+  ManagedSession,
+  PermissionRequest,
+  ToolCall,
+} from '@ai-office/shared';
+import type { ControlClient } from '../live/control.js';
 import { clockTime, formatTokens, formatUsd, timeAgo } from '../live/format.js';
 import { PAGE_SIZE, type HistoryClient } from '../live/history.js';
 import { ICON } from '../nav.js';
+import { Composer, isLive, ManagedPill, PermissionCard } from './Composer.js';
 import { OpenPill } from './OpenPill.js';
 
 interface Props {
   history: HistoryClient;
+  control: ControlClient;
   sessionId: string;
+  /** La sesión si se lanzó o reanudó desde el panel en esta ejecución del servicio. */
+  managed: ManagedSession | undefined;
+  /** Permisos pendientes de esta sesión. */
+  permissions: PermissionRequest[];
+  /** Sube cuando el servicio avisa de mensajes nuevos en esta conversación. */
+  tick: number;
+  /** Abre otra sesión (por ejemplo, la copia creada al bifurcar). */
+  onOpenSession: (id: string) => void;
   now: number;
 }
 
@@ -41,7 +58,8 @@ function mergeLatest(prev: Loaded | null, page: ConversationPage): Loaded {
   return { page, first: prev.first, messages: [...earlier, ...page.messages] };
 }
 
-export function Conversation({ history, sessionId, now }: Props) {
+export function Conversation(props: Props) {
+  const { history, control, sessionId, managed, permissions, tick, now } = props;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -65,12 +83,19 @@ export function Conversation({ history, sessionId, now }: Props) {
     void refresh();
   }, [refresh]);
 
-  const open = loaded?.page.session.open ?? null;
+  // Los avisos del servicio llegan mientras la sesión trabaja desde el panel.
   useEffect(() => {
-    if (!open) return;
+    if (tick > 0) void refresh();
+  }, [tick, refresh]);
+
+  const live = isLive(managed);
+  /** Abierta en otra ventana (no desde el panel): solo se puede mirar. */
+  const elsewhere = !live && (loaded?.page.session.open ?? null) !== null;
+  useEffect(() => {
+    if (!elsewhere) return;
     const timer = setInterval(() => void refresh(), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [open, refresh]);
+  }, [elsewhere, refresh]);
 
   // Al llegar mensajes nuevos se baja al final, salvo que estés leyendo más arriba.
   useLayoutEffect(() => {
@@ -121,7 +146,11 @@ export function Conversation({ history, sessionId, now }: Props) {
     <section className="panel conversation">
       <header className="panel-head">
         <h2 className="conversation-title">{session.title}</h2>
-        <OpenPill open={session.open} />
+        {live ? (
+          <ManagedPill session={managed!} waiting={permissions.length > 0} />
+        ) : (
+          <OpenPill open={session.open} />
+        )}
         <span className="spacer" />
         <button
           type="button"
@@ -150,10 +179,10 @@ export function Conversation({ history, sessionId, now }: Props) {
           </a>
         ))}
       </div>
-      {session.open && (
+      {elsewhere && (
         <p className="note small">
-          <Eye size={14} strokeWidth={1.75} aria-hidden /> Abierta en otra ventana: aquí solo se ve,
-          y se actualiza sola cada pocos segundos.
+          <Eye size={14} strokeWidth={1.75} aria-hidden /> Abierta en otra ventana: se actualiza
+          sola cada pocos segundos. Para escribir, ciérrala allí o escribe en una copia.
         </p>
       )}
       {error && <p className="danger small">{error}</p>}
@@ -188,6 +217,19 @@ export function Conversation({ history, sessionId, now }: Props) {
           />
         ))}
       </div>
+      {permissions.map((p) => (
+        <PermissionCard key={p.id} request={p} control={control} />
+      ))}
+      <Composer
+        control={control}
+        sessionId={sessionId}
+        managed={managed}
+        elsewhere={elsewhere}
+        onSent={(id) => {
+          stick.current = true;
+          if (id !== sessionId) props.onOpenSession(id);
+        }}
+      />
     </section>
   );
 }

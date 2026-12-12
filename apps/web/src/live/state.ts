@@ -3,6 +3,7 @@ import {
   MAIN_AGENT_ID,
   type AgentEvent,
   type AgentSummary,
+  type ControlState,
   type PhaseView,
   type Role,
   type SessionSummary,
@@ -42,6 +43,10 @@ export interface LiveState {
   roles: Role[];
   phases: PhaseView[];
   tasks: TaskSummary[];
+  /** Sesiones lanzadas desde el panel y permisos pendientes. */
+  control: ControlState;
+  /** Contador por sesión que sube cuando su conversación cambia en el disco. */
+  conversationTicks: Record<string, number>;
 }
 
 export const MAX_EVENTS = 400;
@@ -56,6 +61,8 @@ export const emptyState: LiveState = {
   roles: [],
   phases: [],
   tasks: [],
+  control: { sessions: [], permissions: [] },
+  conversationTicks: {},
 };
 
 const later = (a: string, b: string) => (a > b ? a : b);
@@ -214,6 +221,8 @@ export function fromSnapshot(snapshot: Snapshot): LiveState {
     roles: snapshot.roles,
     phases: snapshot.phases,
     tasks: snapshot.tasks,
+    control: snapshot.control,
+    conversationTicks: {},
   };
   for (const a of snapshot.agents) {
     state.agents[a.sessionId] = { ...(state.agents[a.sessionId] ?? {}), [a.id]: toAgentView(a) };
@@ -257,4 +266,10 @@ export function knownProjects(state: LiveState): string[] {
 export function projectPhases(state: LiveState, project: string | null): PhaseView[] {
   if (!project) return [];
   return state.phases.filter((p) => p.project === project).sort((a, b) => a.order - b.order);
+}
+
+/** Marca la conversación de una sesión como cambiada para que su vista la relea. */
+export function touchConversation(state: LiveState, session: string): LiveState {
+  const ticks = state.conversationTicks;
+  return { ...state, conversationTicks: { ...ticks, [session]: (ticks[session] ?? 0) + 1 } };
 }

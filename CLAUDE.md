@@ -27,6 +27,11 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
     conversaciones leídos del historial de Claude Code (`~/.claude/projects/*/<sesión>.jsonl` y
     `~/.claude/sessions/*.json` para las abiertas). Solo lectura; el texto se lee al pedirlo y
     nunca se guarda en SQLite. La carpeta raíz de proyectos se guarda en la tabla `preferences`.
+  - `src/adapters/claude-code/control.ts` + `src/routes/control.ts`: lanzar, reanudar, bifurcar,
+    interrumpir y detener sesiones con el Claude Agent SDK (usa el Claude Code instalado y la
+    cuenta del usuario) y reenviar sus peticiones de permiso al panel (`canUseTool`). Rutas
+    `/api/control/*` con el token local; el panel lo pide en `GET /api/control/token`. El estado
+    viaja por `/api/live` (`control`) y cada cambio de conversación avisa con `conversation`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).
@@ -48,7 +53,8 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   La vista de conversación lee el historial de Claude Code del disco al pedirla, sin copiarlo.
 - **Sin dependencias directas de Claude Code** fuera de su adaptador.
 - **Los hooks nunca bloquean a Claude Code:** responder rápido y configurarlos con
-  `onFailure: "continue"`. Las aprobaciones de fase solo avisan.
+  `onFailure: "continue"`. Las aprobaciones de fase solo avisan. Solo las sesiones lanzadas
+  desde el panel esperan tu permiso en él (Permitir o Denegar).
 - **Temas:** claro y oscuro, grises neutros. El color se reserva para datos que deben llamar la
   atención (verde trabajando o cumplido, ámbar aprobación pendiente, rojo error o eliminar).
   Variables en `apps/web/src/theme.css`.
@@ -67,8 +73,8 @@ Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (l
 2. Interfaz en vivo: WebSocket, mapa de agentes (React Flow), actividad, sesiones, consumo.
 3. Roles y pipeline: roles como agentes en `.claude/agents/`, rol inyectado en `SessionStart`,
    fases con condiciones de salida, avisos de aprobación, vista de tareas.
-   3.5. Panel central: explorar proyectos, sesiones pasadas y conversaciones (hecho); lanzar
-   sesiones y escribir en ellas con el Claude Agent SDK; permisos de herramientas desde el panel.
+   3.5. Panel central: explorar proyectos, sesiones pasadas y conversaciones; lanzar sesiones y
+   escribir en ellas con el Claude Agent SDK; permisos de herramientas desde el panel (hecho).
 4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial.
 
 Fuera del MVP: modo Ejecutar con claves API de terceros (lanzar Claude Code con la cuenta del

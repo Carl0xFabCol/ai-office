@@ -373,7 +373,7 @@ function findSession(claudeDir: string, id: string): SessionFile {
 
 // Conversación ----------------------------------------------------------------------------
 
-function toolLabel(name: string, input: Record<string, unknown>): string {
+export function toolLabel(name: string, input: Record<string, unknown>): string {
   if (name === 'Agent' || name === 'Task') {
     const type = str(input.subagent_type);
     const description = str(input.description) ?? '';
@@ -522,4 +522,14 @@ export function readConversation(
     offset,
     messages: all.slice(offset, offset + page.limit),
   };
+}
+
+/** Carpeta de trabajo de una sesión del historial, o null si no existe. */
+export function sessionProject(options: HistoryOptions, id: string): string | null {
+  try {
+    return summarize(findSession(options.claudeDir, id)).project;
+  } catch (error) {
+    if (error instanceof SessionNotFoundError) return null;
+    throw error;
+  }
 }

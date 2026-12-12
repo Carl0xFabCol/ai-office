@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateSampleEvents, type Snapshot } from '@ai-office/shared';
 import { layoutAgents } from './layout.js';
-import { applyEvents, emptyState, fromSnapshot, latestSessionId, MAX_EVENTS } from './state.js';
+import {
+  applyEvents,
+  emptyState,
+  fromSnapshot,
+  latestSessionId,
+  MAX_EVENTS,
+  touchConversation,
+} from './state.js';
 
 const sample = generateSampleEvents();
 
@@ -96,6 +103,7 @@ describe('estado en vivo', () => {
       roles: [],
       phases: [],
       tasks: [],
+      control: { sessions: [], permissions: [] },
     };
     const state = fromSnapshot(snapshot);
     expect(state.sessions['sample-session']!.tokensIn).toBe(7300);
@@ -119,5 +127,14 @@ describe('disposición del mapa', () => {
       ['a1c0ntr4', 0],
       ['a9da9901', 1],
     ]);
+  });
+});
+
+describe('touchConversation', () => {
+  it('cuenta los avisos de cada conversación por separado', () => {
+    const once = touchConversation(emptyState, 'a');
+    const twice = touchConversation(touchConversation(once, 'a'), 'b');
+    expect(twice.conversationTicks).toEqual({ a: 2, b: 1 });
+    expect(emptyState.conversationTicks).toEqual({});
   });
 });

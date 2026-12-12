@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Bot, Coins, Moon, Sun, TriangleExclamationPoint } from 'lucide-react';
+import {
+  Activity,
+  Bot,
+  Coins,
+  Moon,
+  ShieldQuestion,
+  Sun,
+  TriangleExclamationPoint,
+} from 'lucide-react';
 import { Guide } from './views/Guide.js';
 import { Orchestration } from './views/Orchestration.js';
 import { Pipeline } from './views/Pipeline.js';
@@ -11,6 +19,7 @@ import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
 import { formatTokens, formatUsd, projectName } from './live/format.js';
+import { demoControl, serverControl } from './live/control.js';
 import { demoHistory, serverHistory } from './live/history.js';
 import { knownProjects, latestSessionId, projectPhases } from './live/state.js';
 import { useLive, type Connection } from './live/useLive.js';
@@ -33,6 +42,7 @@ function initialTheme(): Theme {
 
 const isDemo = new URLSearchParams(location.search).has('demo');
 const history = isDemo ? demoHistory : serverHistory;
+const control = isDemo ? demoControl : serverControl;
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
@@ -86,6 +96,8 @@ export function App() {
     setView('projects');
   }, []);
 
+  const waitingPermission = state.control.permissions[0];
+
   const sessions = Object.values(state.sessions).sort((a, b) =>
     a.lastEventAt < b.lastEventAt ? 1 : -1,
   );
@@ -103,6 +115,23 @@ export function App() {
         {NAV.map((item) => (
           <NavButton key={item.id} item={item} current={view} onSelect={setView} />
         ))}
+        {waitingPermission && (
+          <button
+            type="button"
+            className="nav-alert pill pill-warn"
+            onClick={() => {
+              const managed = state.control.sessions.find(
+                (s) => s.id === waitingPermission.sessionId,
+              );
+              if (managed) openConversation(managed.id, managed.project);
+            }}
+          >
+            <ShieldQuestion {...ICON} size={14} aria-hidden />
+            {state.control.permissions.length === 1
+              ? '1 permiso pendiente'
+              : `${state.control.permissions.length} permisos pendientes`}
+          </button>
+        )}
         {waitingPhase && (
           <button
             type="button"
@@ -176,6 +205,10 @@ export function App() {
           {view === 'projects' ? (
             <Projects
               history={history}
+              control={control}
+              controlState={state.control}
+              conversationTicks={state.conversationTicks}
+              roles={state.roles}
               project={browseProject}
               sessionId={browseSession}
               onProject={browseTo}
