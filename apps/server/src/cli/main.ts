@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { loadOrCreateToken } from '../token.js';
@@ -8,8 +8,10 @@ import { installSettings, uninstallSettings, type Settings } from './settings.js
 
 /**
  * Uso:
- *   pnpm --filter @ai-office/server setup install [--dry-run] [--force] [--settings <ruta>]
- *   pnpm --filter @ai-office/server setup uninstall [--dry-run] [--settings <ruta>]
+ *   pnpm hooks:install [--dry-run] [--force] [--settings <ruta>]
+ *   pnpm hooks:uninstall [--dry-run] [--settings <ruta>]
+ *
+ * (No se llama `setup` porque `pnpm setup` es un comando integrado de pnpm.)
  */
 
 const { positionals, values } = parseArgs({
@@ -23,14 +25,19 @@ const { positionals, values } = parseArgs({
 
 const command = positionals[0];
 if (command !== 'install' && command !== 'uninstall') {
-  console.error('Uso: setup <install|uninstall> [--dry-run] [--force] [--settings <ruta>]');
+  console.error('Uso: hooks <install|uninstall> [--dry-run] [--force] [--settings <ruta>]');
   process.exit(2);
 }
 
 const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
-const path = values.settings ?? join(configDir, 'settings.json');
+// pnpm ejecuta el script dentro de apps/server: una ruta relativa se resuelve
+// desde la carpeta donde se lanzó el comando (INIT_CWD).
+const path = values.settings
+  ? resolve(process.env.INIT_CWD ?? process.cwd(), values.settings)
+  : join(configDir, 'settings.json');
 const current: Settings = existsSync(path)
-  ? (JSON.parse(readFileSync(path, 'utf8')) as Settings)
+  ? // Quita el BOM que añaden algunos editores de Windows (p. ej. el Bloc de notas).
+    (JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as Settings)
   : {};
 
 let next: Settings;

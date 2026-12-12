@@ -30,12 +30,12 @@ pnpm dev        # servicio en http://127.0.0.1:4100 e interfaz en http://127.0.0
 
 ```bash
 pnpm dev                                          # deja el servicio en marcha
-pnpm --filter @ai-office/server setup install     # añade hooks y telemetría a ~/.claude/settings.json
+pnpm hooks:install                                # añade hooks y telemetría a ~/.claude/settings.json
 ```
 
 El instalador hace una copia de seguridad de `settings.json`, no toca tus hooks ni tus variables, y
 no redirige una telemetría de logs que ya apunte a otro sitio (usa `--force` para hacerlo). Prueba
-antes con `--dry-run`. Para deshacerlo: `pnpm --filter @ai-office/server setup uninstall`.
+antes con `pnpm hooks:install --dry-run`. Para deshacerlo: `pnpm hooks:uninstall`.
 
 Reinicia tus sesiones de Claude Code después de instalar. Los datos se guardan en `~/.ai-office/`
 (token de acceso y base de datos SQLite). Si el servicio está apagado, Claude Code sigue
