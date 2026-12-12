@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { FileCode, Plus, Trash, UserCog } from 'lucide-react';
 import type { Role, RoleInput } from '@ai-office/shared';
 import { ProjectPicker } from '../components/ProjectPicker.js';
 import type { OfficeActions, RoleFileStatus } from '../live/actions.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   roles: Role[];
@@ -117,12 +119,12 @@ function RoleForm({
         />
       </label>
       <div className="form-actions">
-        <button type="submit" className="button">
+        <button type="submit" className="button button-primary">
           {isNew ? 'Crear rol' : 'Guardar'}
         </button>
         {onDelete && (
           <button type="button" className="button button-danger" onClick={onDelete}>
-            Eliminar rol
+            <Trash {...ICON} aria-hidden /> Eliminar rol
           </button>
         )}
       </div>
@@ -256,11 +258,12 @@ export function Roles({ roles, project, projects, onProject, actions }: Props) {
     <div className="roles-view">
       <section className="panel role-list">
         <header className="panel-head">
+          <UserCog {...ICON} className="panel-icon" aria-hidden />
           <h2>Roles</h2>
           <span className="muted">{roles.length}</span>
           <span className="spacer" />
           <button type="button" className="button" onClick={() => setSelected(NEW)}>
-            Nuevo rol
+            <Plus {...ICON} aria-hidden /> Nuevo rol
           </button>
         </header>
         <ul className="activity">
@@ -301,6 +304,7 @@ export function Roles({ roles, project, projects, onProject, actions }: Props) {
         </section>
         <section className="panel">
           <header className="panel-head">
+            <FileCode {...ICON} className="panel-icon" aria-hidden />
             <h2>Archivos de agente en el proyecto</h2>
           </header>
           <ProjectPicker project={project} projects={projects} onChange={onProject} />

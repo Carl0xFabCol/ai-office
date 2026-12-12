@@ -1,4 +1,6 @@
+import { MonitorPlay, Moon, Palette, Plug, Sun } from 'lucide-react';
 import type { Theme } from '../App.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   theme: Theme;
@@ -11,6 +13,7 @@ export function Settings({ theme, onTheme, demo }: Props) {
     <div className="settings">
       <section className="panel">
         <header className="panel-head">
+          <Palette {...ICON} className="panel-icon" aria-hidden />
           <h2>Apariencia</h2>
         </header>
         <div className="segmented" role="radiogroup" aria-label="Tema">
@@ -23,6 +26,7 @@ export function Settings({ theme, onTheme, demo }: Props) {
               className={theme === t ? 'on' : ''}
               onClick={() => onTheme(t)}
             >
+              {t === 'dark' ? <Moon {...ICON} aria-hidden /> : <Sun {...ICON} aria-hidden />}
               {t === 'dark' ? 'Oscuro' : 'Claro'}
             </button>
           ))}
@@ -30,6 +34,7 @@ export function Settings({ theme, onTheme, demo }: Props) {
       </section>
       <section className="panel">
         <header className="panel-head">
+          <Plug {...ICON} className="panel-icon" aria-hidden />
           <h2>Conexión con Claude Code</h2>
         </header>
         <p>Instala los hooks y la telemetría en tu configuración de usuario de Claude Code:</p>
@@ -41,15 +46,13 @@ export function Settings({ theme, onTheme, demo }: Props) {
       </section>
       <section className="panel">
         <header className="panel-head">
+          <MonitorPlay {...ICON} className="panel-icon" aria-hidden />
           <h2>Demostración</h2>
         </header>
-        <p>
-          {demo ? (
-            <a href="?">Salir de la demostración</a>
-          ) : (
-            <a href="?demo">Ver una demostración con datos de ejemplo</a>
-          )}
-        </p>
+        <p className="muted">Datos de ejemplo que no necesitan el servicio.</p>
+        <a className="button" href={demo ? '?' : '?demo'}>
+          {demo ? 'Salir de la demostración' : 'Ver la demostración'}
+        </a>
       </section>
     </div>
   );

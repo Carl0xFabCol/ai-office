@@ -1,5 +1,15 @@
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Bot,
+  Coins,
+  DatabaseZap,
+  Info,
+  Layers,
+} from 'lucide-react';
 import { agentLabel, formatTokens, formatUsd, projectName } from '../live/format.js';
 import type { LiveState } from '../live/state.js';
+import { ICON } from '../nav.js';
 
 interface Row {
   key: string;
@@ -76,24 +86,33 @@ export function Usage({ state, sessionId, onOpenSession }: Props) {
     <div className="usage">
       <div className="kpis">
         <div className="kpi">
-          <span className="muted">Coste total</span>
+          <span className="kpi-label">
+            <Coins {...ICON} aria-hidden /> Coste total
+          </span>
           <strong>{formatUsd(total.usd)}</strong>
         </div>
         <div className="kpi">
-          <span className="muted">Tokens de entrada</span>
+          <span className="kpi-label">
+            <ArrowDownToLine {...ICON} aria-hidden /> Tokens de entrada
+          </span>
           <strong>{formatTokens(total.tokensIn)}</strong>
         </div>
         <div className="kpi">
-          <span className="muted">Tokens de salida</span>
+          <span className="kpi-label">
+            <ArrowUpFromLine {...ICON} aria-hidden /> Tokens de salida
+          </span>
           <strong>{formatTokens(total.tokensOut)}</strong>
         </div>
         <div className="kpi">
-          <span className="muted">Leídos de caché</span>
+          <span className="kpi-label">
+            <DatabaseZap {...ICON} aria-hidden /> Leídos de caché
+          </span>
           <strong>{formatTokens(total.cacheRead)}</strong>
         </div>
       </div>
       <section className="panel">
         <header className="panel-head">
+          <Bot {...ICON} className="panel-icon" aria-hidden />
           <h2>Por agente</h2>
           <span className="muted">sesión seleccionada</span>
         </header>
@@ -105,12 +124,14 @@ export function Usage({ state, sessionId, onOpenSession }: Props) {
       </section>
       <section className="panel">
         <header className="panel-head">
+          <Layers {...ICON} className="panel-icon" aria-hidden />
           <h2>Por sesión</h2>
         </header>
         <Bars rows={sessionRows} onOpen={onOpenSession} />
       </section>
-      <p className="muted small">
-        Los tokens y el coste llegan por OpenTelemetry con unos segundos de retraso.
+      <p className="muted small note">
+        <Info {...ICON} size={14} aria-hidden /> Los tokens y el coste llegan por OpenTelemetry con
+        unos segundos de retraso.
       </p>
     </div>
   );

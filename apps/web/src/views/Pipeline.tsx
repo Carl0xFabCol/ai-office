@@ -1,5 +1,16 @@
 import { useState } from 'react';
 import {
+  Check,
+  Circle,
+  CircleCheck,
+  Flag,
+  Hourglass,
+  Pencil,
+  Plus,
+  Trash,
+  Workflow,
+} from 'lucide-react';
+import {
   CONDITION_LABELS,
   CONDITION_TYPES,
   type ConditionType,
@@ -10,6 +21,7 @@ import { ProjectPicker } from '../components/ProjectPicker.js';
 import { PHASE_STATUS_LABEL } from '../components/PipelineStrip.js';
 import type { OfficeActions } from '../live/actions.js';
 import { clockTime } from '../live/format.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   project: string | null;
@@ -85,7 +97,7 @@ function PhaseForm({
         ))}
       </fieldset>
       <div className="form-actions">
-        <button type="submit" className="button">
+        <button type="submit" className="button button-primary">
           {submitLabel}
         </button>
         {onCancel && (
@@ -99,8 +111,20 @@ function PhaseForm({
 }
 
 function statusPill(phase: PhaseView) {
-  if (phase.awaitingApproval) return <span className="pill pill-warn">Espera aprobación</span>;
-  if (phase.status === 'done') return <span className="pill pill-ok">Cumplida</span>;
+  if (phase.awaitingApproval) {
+    return (
+      <span className="pill pill-warn">
+        <Hourglass size={12} strokeWidth={2} aria-hidden /> Espera aprobación
+      </span>
+    );
+  }
+  if (phase.status === 'done') {
+    return (
+      <span className="pill pill-ok">
+        <Check size={12} strokeWidth={2.5} aria-hidden /> Cumplida
+      </span>
+    );
+  }
   if (phase.status === 'active') {
     return (
       <span className="pill pill-neutral">
@@ -130,7 +154,8 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
     <div className="pipeline-view">
       <section className="panel">
         <header className="panel-head">
-          <h2>Pipeline</h2>
+          <Workflow {...ICON} className="panel-icon" aria-hidden />
+          <h2>Fases del proyecto</h2>
           <span className="muted">
             Fases con objetivo y condiciones de salida. La aprobación solo avisa: nunca bloquea a
             los agentes.
@@ -149,10 +174,10 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
           <p>Este proyecto todavía no tiene pipeline.</p>
           <button
             type="button"
-            className="button"
+            className="button button-primary"
             onClick={() => run(() => actions.createDefaultPipeline(project))}
           >
-            Crear pipeline por defecto
+            <Plus {...ICON} aria-hidden /> Crear pipeline por defecto
           </button>
           <p className="muted small">
             Descubrimiento, Arquitectura, Implementación, Auditoría y Despliegue. Puedes editarlas
@@ -199,7 +224,11 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
                   <ul className="conditions">
                     {phase.progress.map((c) => (
                       <li key={c.type} className={c.met ? 'met' : ''}>
-                        <span aria-hidden>{c.met ? '✓' : '○'}</span>
+                        {c.met ? (
+                          <CircleCheck {...ICON} size={15} aria-hidden />
+                        ) : (
+                          <Circle {...ICON} size={15} aria-hidden />
+                        )}
                         <span>{CONDITION_LABELS[c.type]}</span>
                         <span className="muted">
                           {phase.status === 'pending' ? 'Al empezar la fase' : c.detail}
@@ -219,7 +248,7 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
                         className={`button${phase.awaitingApproval ? ' button-warn' : ''}`}
                         onClick={() => run(() => actions.approvePhase(phase.id))}
                       >
-                        Aprobar
+                        <Check {...ICON} aria-hidden /> Aprobar
                       </button>
                     )}
                   {phase.status !== 'active' && (
@@ -228,11 +257,11 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
                       className="button"
                       onClick={() => run(() => actions.activatePhase(phase.id))}
                     >
-                      Marcar como actual
+                      <Flag {...ICON} aria-hidden /> Marcar como actual
                     </button>
                   )}
                   <button type="button" className="button" onClick={() => setEditing(phase.id)}>
-                    Editar
+                    <Pencil {...ICON} aria-hidden /> Editar
                   </button>
                   <button
                     type="button"
@@ -243,7 +272,7 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
                       }
                     }}
                   >
-                    Eliminar
+                    <Trash {...ICON} aria-hidden /> Eliminar
                   </button>
                 </div>
               </>
@@ -255,6 +284,7 @@ export function Pipeline({ project, projects, onProject, phases, actions }: Prop
       {project && (
         <section className="panel">
           <header className="panel-head">
+            <Plus {...ICON} className="panel-icon" aria-hidden />
             <h2>Nueva fase</h2>
           </header>
           <PhaseForm

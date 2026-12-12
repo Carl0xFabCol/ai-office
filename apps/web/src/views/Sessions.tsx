@@ -1,5 +1,7 @@
+import { Hourglass, Layers } from 'lucide-react';
 import { formatTokens, formatUsd, projectName, timeAgo } from '../live/format.js';
 import type { LiveState } from '../live/state.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   state: LiveState;
@@ -15,6 +17,7 @@ export function Sessions({ state, selectedId, onOpen, now }: Props) {
   return (
     <section className="panel">
       <header className="panel-head">
+        <Layers {...ICON} className="panel-icon" aria-hidden />
         <h2>Sesiones</h2>
         <span className="muted">{sessions.length}</span>
       </header>
@@ -44,11 +47,15 @@ export function Sessions({ state, selectedId, onOpen, now }: Props) {
                 </td>
                 <td>
                   {s.pendingApproval ? (
-                    <span className="pill pill-warn">Aprobación</span>
+                    <span className="pill pill-warn">
+                      <Hourglass size={12} strokeWidth={2} aria-hidden /> Aprobación
+                    </span>
                   ) : s.endedAt ? (
-                    <span className="muted">Terminada</span>
+                    <span className="pill pill-neutral">Terminada</span>
                   ) : (
-                    <span className="pill pill-ok">Activa</span>
+                    <span className="pill pill-ok">
+                      <span className="dot" /> Activa
+                    </span>
                   )}
                 </td>
                 <td>

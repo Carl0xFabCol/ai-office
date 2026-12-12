@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Activity, Bot, Coins, Moon, Sun, TriangleExclamationPoint } from 'lucide-react';
+import { Guide } from './views/Guide.js';
 import { Orchestration } from './views/Orchestration.js';
 import { Pipeline } from './views/Pipeline.js';
 import { Roles } from './views/Roles.js';
@@ -11,20 +13,9 @@ import { formatTokens, formatUsd, projectName } from './live/format.js';
 import { knownProjects, latestSessionId, projectPhases } from './live/state.js';
 import { useLive, type Connection } from './live/useLive.js';
 import { useNow } from './live/useNow.js';
+import { GUIDE, ICON, NAV, NAV_BY_ID, type NavItem, type View } from './nav.js';
 
 export type Theme = 'dark' | 'light';
-type View = 'orchestration' | 'pipeline' | 'tasks' | 'roles' | 'sessions' | 'usage' | 'settings';
-
-const NAV: { id: View; label: string }[] = [
-  { id: 'orchestration', label: 'Orquestación' },
-  { id: 'pipeline', label: 'Pipeline' },
-  { id: 'tasks', label: 'Tareas' },
-  { id: 'roles', label: 'Roles' },
-  { id: 'sessions', label: 'Sesiones' },
-  { id: 'usage', label: 'Consumo' },
-  { id: 'settings', label: 'Ajustes' },
-];
-
 const CONNECTION: Record<Connection, { label: string; className: string }> = {
   live: { label: 'En vivo', className: 'pill pill-ok' },
   connecting: { label: 'Conectando', className: 'pill pill-neutral' },
@@ -83,17 +74,14 @@ export function App() {
   return (
     <div className={`app ${theme === 'light' ? 't-light' : 't-dark'}`}>
       <nav className="sidebar" aria-label="Secciones">
-        <div className="brand">AI Office</div>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden>
+            <Bot size={16} strokeWidth={1.75} />
+          </span>
+          AI Office
+        </div>
         {NAV.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`nav-item${view === item.id ? ' on' : ''}`}
-            aria-current={view === item.id ? 'page' : undefined}
-            onClick={() => setView(item.id)}
-          >
-            {item.label}
-          </button>
+          <NavButton key={item.id} item={item} current={view} onSelect={setView} />
         ))}
         {waitingPhase && (
           <button
@@ -101,9 +89,12 @@ export function App() {
             className="nav-alert pill pill-warn"
             onClick={() => setView('pipeline')}
           >
-            <span className="dot" /> {waitingPhase.name}: aprobar
+            <TriangleExclamationPoint {...ICON} size={14} aria-hidden /> {waitingPhase.name}:
+            aprobar
           </button>
         )}
+        <span className="spacer" />
+        <NavButton item={GUIDE} current={view} onSelect={setView} />
       </nav>
       <div className="main">
         <header className="header">
@@ -131,8 +122,14 @@ export function App() {
           )}
           {session && (
             <span className="totals">
-              <span>{formatTokens(session.tokensIn + session.tokensOut)} tokens</span>
-              <span>{formatUsd(session.usd)}</span>
+              <span>
+                <Activity {...ICON} size={14} aria-hidden />
+                {formatTokens(session.tokensIn + session.tokensOut)} tokens
+              </span>
+              <span>
+                <Coins {...ICON} size={14} aria-hidden />
+                {formatUsd(session.usd)}
+              </span>
             </span>
           )}
           {session?.pendingApproval && <span className="pill pill-warn">Aprobación pendiente</span>}
@@ -146,14 +143,19 @@ export function App() {
           </span>
           <button
             type="button"
-            className="button"
+            className="icon-button"
+            title={theme === 'light' ? 'Tema oscuro' : 'Tema claro'}
+            aria-label={theme === 'light' ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'}
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           >
-            {theme === 'light' ? 'Tema oscuro' : 'Tema claro'}
+            {theme === 'light' ? <Moon {...ICON} /> : <Sun {...ICON} />}
           </button>
         </header>
-        <main className="content">
-          {view === 'settings' ? (
+        <main className="content" key={view}>
+          {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
+          {view === 'guide' ? (
+            <Guide demo={isDemo} onNavigate={setView} />
+          ) : view === 'settings' ? (
             <Settings theme={theme} onTheme={setTheme} demo={isDemo} />
           ) : view === 'roles' ? (
             <Roles
@@ -174,7 +176,7 @@ export function App() {
           ) : view === 'tasks' ? (
             <Tasks tasks={state.tasks} phases={state.phases} project={project} now={now} />
           ) : !sessionId ? (
-            <EmptyState offline={connection === 'offline'} />
+            <EmptyState offline={connection === 'offline'} onGuide={() => setView('guide')} />
           ) : view === 'orchestration' ? (
             <Orchestration
               state={state}
@@ -192,6 +194,40 @@ export function App() {
           )}
         </main>
       </div>
+    </div>
+  );
+}
+
+function NavButton({
+  item,
+  current,
+  onSelect,
+}: {
+  item: NavItem;
+  current: View;
+  onSelect: (view: View) => void;
+}) {
+  const on = current === item.id;
+  const Icon = item.icon;
+  return (
+    <button
+      type="button"
+      className={`nav-item${on ? ' on' : ''}`}
+      aria-current={on ? 'page' : undefined}
+      onClick={() => onSelect(item.id)}
+    >
+      <Icon {...ICON} aria-hidden />
+      <span>{item.label}</span>
+    </button>
+  );
+}
+
+function PageTitle({ item }: { item: NavItem }) {
+  const Icon = item.icon;
+  return (
+    <div className="page-title">
+      <Icon size={18} strokeWidth={1.75} aria-hidden />
+      <h1>{item.label}</h1>
     </div>
   );
 }
