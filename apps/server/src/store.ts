@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   agentEventSchema,
   buildTasks,
@@ -15,13 +15,15 @@ const MAIN_AGENT = 'main';
 
 /**
  * Guarda eventos ya normalizados y mantiene al día las tablas de sesiones y agentes.
- * Valida cada evento con el esquema común antes de escribir.
+ * Valida cada evento con el esquema común antes de escribir. Devuelve cuántos eran nuevos.
  */
 export function storeEvents(db: Db, input: AgentEvent[]): number {
   const valid = input.map((event) => agentEventSchema.parse(event));
+  let inserted = 0;
   db.transaction((tx) => {
     for (const e of valid) {
-      tx.insert(events)
+      const result = tx
+        .insert(events)
         .values({
           workspaceId: e.workspace,
           id: e.id,
@@ -47,6 +49,7 @@ export function storeEvents(db: Db, input: AgentEvent[]): number {
         })
         .onConflictDoNothing()
         .run();
+      inserted += result.changes;
 
       const knownProject = e.project !== 'desconocido';
       tx.insert(sessions)
@@ -102,7 +105,7 @@ export function storeEvents(db: Db, input: AgentEvent[]): number {
         .run();
     }
   });
-  return valid.length;
+  return inserted;
 }
 
 export function projectForSession(
@@ -320,4 +323,21 @@ export function buildSnapshot(
     agents: listAgentSummaries(db, workspace, ids),
     events: recent.map(rowToEvent),
   };
+}
+
+/** La sesión tiene eventos de los hooks u OpenTelemetry (no solo importados del historial). */
+export function hasLiveEvents(db: Db, workspace: string, sessionId: string): boolean {
+  const row = db
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        eq(events.workspaceId, workspace),
+        eq(events.sessionId, sessionId),
+        ne(events.source, 'claude-code-import'),
+      ),
+    )
+    .limit(1)
+    .get();
+  return row !== undefined;
 }

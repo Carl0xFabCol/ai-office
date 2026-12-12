@@ -12,6 +12,10 @@ export interface ServerConfig {
   claudeDir: string;
   /** Carpeta raíz de proyectos por defecto (se cambia en Ajustes). */
   projectsRoot: string;
+  /** Interfaz compilada que sirve el servicio (`AI_OFFICE_WEB_DIR`). */
+  webDir: string | undefined;
+  /** Ruta de Claude Code o `auto` (`AI_OFFICE_CLAUDE_PATH`). */
+  claudePath: string | undefined;
 }
 
 /**
@@ -32,5 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     workspace: 'local',
     claudeDir: env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
     projectsRoot: env.AI_OFFICE_PROJECTS_ROOT ?? join(homedir(), 'Documents'),
+    webDir: env.AI_OFFICE_WEB_DIR,
+    claudePath: env.AI_OFFICE_CLAUDE_PATH,
   };
 }

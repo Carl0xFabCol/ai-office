@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "La ventana principal carga el panel desde el servicio local (127.0.0.1) y puede mostrar notificaciones y activar el arranque con el sistema. Ninguna web externa recibe permisos.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": ["core:default", "notification:default", "autostart:default"]
+}

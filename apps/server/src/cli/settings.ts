@@ -119,3 +119,25 @@ export function uninstallSettings(input: Settings): Settings {
   }
   return settings;
 }
+
+export interface HooksStatus {
+  installed: boolean;
+  /** Algún hook nuestro apunta a otro puerto o lleva otro token. */
+  outdated: boolean;
+}
+
+/** Comprueba si los hooks de AI Office están instalados y al día. */
+export function hooksStatus(settings: Settings, port: number, token: string): HooksStatus {
+  const hooks = settings.hooks;
+  if (!hooks || typeof hooks !== 'object') return { installed: false, outdated: false };
+  const ours = Object.values(hooks as Record<string, MatcherGroup[]>)
+    .filter(Array.isArray)
+    .flatMap((groups) => groups.flatMap((g) => g.hooks ?? []))
+    .filter(isOurHandler);
+  const expectedUrl = `http://127.0.0.1:${port}/hooks`;
+  const outdated = ours.some((h) => {
+    const headers = (h.headers ?? {}) as Record<string, string>;
+    return h.url !== expectedUrl || headers.Authorization !== `Bearer ${token}`;
+  });
+  return { installed: ours.length > 0, outdated };
+}

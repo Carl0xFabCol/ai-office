@@ -6,6 +6,7 @@ import {
   Moon,
   ShieldQuestion,
   Sun,
+  Wallet,
   TriangleExclamationPoint,
 } from 'lucide-react';
 import { Guide } from './views/Guide.js';
@@ -15,6 +16,8 @@ import { Projects } from './views/Projects.js';
 import { Roles } from './views/Roles.js';
 import { Sessions } from './views/Sessions.js';
 import { Settings } from './views/Settings.js';
+import { useBudgetNotifications } from './live/budget.js';
+import { demoSettings, serverSettings } from './live/settings.js';
 import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
@@ -56,6 +59,8 @@ export function App() {
   const [browseSession, setBrowseSession] = useState<string | null>(null);
   const { state, connection, actions, reconnect } = useLive(isDemo);
   const now = useNow();
+  useBudgetNotifications(state.budget);
+  const budgetOver = state.budget.dailyExceeded || state.budget.sessionsOver.length > 0;
 
   useEffect(() => {
     localStorage.setItem('ai-office.theme', theme);
@@ -186,6 +191,19 @@ export function App() {
           {waitingPhase && !session?.pendingApproval && (
             <span className="pill pill-warn">Fase {waitingPhase.name}: aprobación pendiente</span>
           )}
+          {budgetOver && (
+            <button
+              type="button"
+              className="pill pill-warn pill-button"
+              title="Ver los límites de presupuesto"
+              onClick={() => setView('settings')}
+            >
+              <Wallet {...ICON} size={14} aria-hidden />
+              {state.budget.dailyExceeded
+                ? `Presupuesto diario superado: ${formatUsd(state.budget.todayUsd)}`
+                : `${state.budget.sessionsOver.length} ${state.budget.sessionsOver.length === 1 ? 'sesión supera' : 'sesiones superan'} su presupuesto`}
+            </button>
+          )}
           <span className="spacer" />
           <span className={conn.className} role="status">
             <span className="dot" />
@@ -221,7 +239,14 @@ export function App() {
           ) : view === 'guide' ? (
             <Guide demo={isDemo} onNavigate={setView} />
           ) : view === 'settings' ? (
-            <Settings theme={theme} onTheme={setTheme} demo={isDemo} history={history} />
+            <Settings
+              theme={theme}
+              onTheme={setTheme}
+              demo={isDemo}
+              history={history}
+              settings={isDemo ? demoSettings : serverSettings}
+              budget={state.budget}
+            />
           ) : view === 'roles' ? (
             <Roles
               roles={state.roles}

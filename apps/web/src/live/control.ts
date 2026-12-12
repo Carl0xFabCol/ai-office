@@ -17,7 +17,8 @@ export interface ControlClient {
 
 let tokenPromise: Promise<string> | null = null;
 
-function token(): Promise<string> {
+/** Token local que exigen las rutas que actúan fuera de AI Office. */
+export function token(): Promise<string> {
   tokenPromise ??= fetch('/api/control/token')
     .then((r) => r.json() as Promise<{ token: string }>)
     .then((d) => d.token)

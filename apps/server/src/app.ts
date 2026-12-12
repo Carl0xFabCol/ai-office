@@ -37,6 +37,9 @@ import {
   storeEvents,
 } from './store.js';
 import { isAuthorized } from './token.js';
+import { budgetStatus } from './budget.js';
+import { registerSettingsRoutes } from './routes/settings.js';
+import { registerStatic } from './static.js';
 
 export interface BuildOptions {
   db: Db;
@@ -50,10 +53,23 @@ export interface BuildOptions {
   projectsRoot?: string;
   /** Arranque de Claude Code con el Agent SDK; los tests lo sustituyen. */
   query?: QueryFn;
+  /** Datos que muestra Ajustes. */
+  port?: number;
+  home?: string;
+  dbPath?: string;
+  /** Interfaz compilada que se sirve en `/`; null para no servirla. */
+  webDir?: string | null;
+  /** Ejecutable de Claude Code para lanzar sesiones (por defecto, el del SDK). */
+  claudePath?: string | undefined;
 }
 
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
-const LOCAL_ORIGIN = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+/**
+ * Orígenes locales: el navegador en localhost y la ventana de la app de escritorio
+ * (Tauri usa `http://tauri.localhost` en Windows y `tauri://localhost` en macOS y Linux).
+ */
+export const LOCAL_ORIGIN =
+  /^(https?:\/\/(127\.0\.0\.1|localhost|\[::1\]|tauri\.localhost)(:\d+)?|tauri:\/\/localhost)$/;
 
 export function buildApp(options: BuildOptions): FastifyInstance {
   const { db, token } = options;
@@ -128,11 +144,15 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     broadcastPhases();
   };
 
+  const broadcastBudget = () =>
+    broadcast({ type: 'budget', budget: budgetStatus(db, workspace, now()) });
+
   const ingest = (batch: AgentEvent[]) => {
     if (batch.length === 0) return;
     storeEvents(db, batch);
     broadcast({ type: 'events', events: batch });
     runPipeline(batch);
+    if (batch.some((e) => e.usage !== null)) broadcastBudget();
   };
 
   const control = new ControlManager({
@@ -140,6 +160,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     now,
     onChange: (state) => broadcast({ type: 'control', control: state }),
     onConversation: (session) => broadcast({ type: 'conversation', session }),
+    ...(options.claudePath ? { claudePath: options.claudePath } : {}),
   });
   app.addHook('onClose', async () => control.closeAll());
 
@@ -149,6 +170,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     roles: listRoles(db, workspace),
     phases: listPhaseViews(db, workspace),
     tasks: listTasks(db, workspace),
+    budget: budgetStatus(db, workspace, now()),
   });
 
   /**
@@ -246,6 +268,22 @@ export function buildApp(options: BuildOptions): FastifyInstance {
   };
   registerHistoryRoutes(app, historyDeps);
   registerControlRoutes(app, { control, token, history: () => historyOptions(historyDeps) });
+  registerSettingsRoutes(app, {
+    db,
+    workspace,
+    now,
+    token,
+    port: options.port ?? 4100,
+    home: options.home ?? join(homedir(), '.ai-office'),
+    dbPath: options.dbPath ?? join(homedir(), '.ai-office', 'ai-office.sqlite'),
+    claudeDir: historyDeps.claudeDir,
+    onBudgetChanged: broadcastBudget,
+    // Las sesiones importadas pueden ser muchas: se reenvía el estado completo.
+    onImported: (result) => {
+      if (result.events > 0) broadcast({ type: 'snapshot', snapshot: snapshot() });
+    },
+  });
+  registerStatic(app, options.webDir ?? null);
 
   app.get<{ Querystring: { limit?: string } }>('/api/sessions', async (request) => ({
     sessions: listSessions(db, workspace, clampLimit(request.query.limit, 50)),

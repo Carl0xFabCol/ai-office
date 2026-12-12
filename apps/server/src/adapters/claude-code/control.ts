@@ -38,6 +38,8 @@ export interface ControlOptions {
   /** Se llama cuando una conversación tiene mensajes nuevos en el disco. */
   onConversation: (sessionId: string) => void;
   maxSessions?: number;
+  /** Ejecutable de Claude Code; sin él, el que trae el SDK. */
+  claudePath?: string;
   /** Tiempo máximo para que Claude Code arranque y anuncie su sesión. */
   startTimeoutMs?: number;
 }
@@ -172,6 +174,7 @@ export class ControlManager {
       options: {
         cwd: input.project,
         permissionMode: input.permissionMode,
+        ...(this.options.claudePath ? { pathToClaudeCodeExecutable: this.options.claudePath } : {}),
         canUseTool,
         ...(input.model ? { model: input.model } : {}),
         ...(input.role ? { agent: input.role } : {}),

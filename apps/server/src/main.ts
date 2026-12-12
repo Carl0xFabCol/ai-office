@@ -1,6 +1,10 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveClaudeExecutable } from './adapters/claude-code/executable.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDb } from './db/client.js';
+import { findWebDir } from './static.js';
 import { loadOrCreateToken } from './token.js';
 
 const config = loadConfig();
@@ -13,6 +17,15 @@ const app = buildApp({
   logger: true,
   claudeDir: config.claudeDir,
   projectsRoot: config.projectsRoot,
+  port: config.port,
+  home: config.home,
+  dbPath: config.dbPath,
+  claudePath: resolveClaudeExecutable(config.claudePath),
+  // En desarrollo (src/) o compilado (dist/) la interfaz está en apps/web/dist.
+  webDir: findWebDir([
+    config.webDir,
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist'),
+  ]),
 });
 
 app.addHook('onClose', async () => close());
@@ -23,6 +36,20 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     setTimeout(() => process.exit(0), 3000).unref();
     void app.close().then(() => process.exit(0));
   });
+}
+
+// La app de escritorio pasa su PID: si se cierra de golpe, el servicio no se queda huérfano.
+const parentPid = Number(process.env.AI_OFFICE_PARENT_PID);
+if (Number.isInteger(parentPid) && parentPid > 0) {
+  setInterval(() => {
+    try {
+      process.kill(parentPid, 0);
+    } catch {
+      app.log.info('La app de escritorio se ha cerrado: se detiene el servicio');
+      setTimeout(() => process.exit(0), 3000).unref();
+      void app.close().then(() => process.exit(0));
+    }
+  }, 2000).unref();
 }
 
 try {

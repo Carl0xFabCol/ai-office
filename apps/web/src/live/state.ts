@@ -1,7 +1,9 @@
 import {
   applyTaskEvent,
   MAIN_AGENT_ID,
+  NO_BUDGET,
   type AgentEvent,
+  type BudgetStatus,
   type AgentSummary,
   type ControlState,
   type PhaseView,
@@ -47,6 +49,8 @@ export interface LiveState {
   control: ControlState;
   /** Contador por sesión que sube cuando su conversación cambia en el disco. */
   conversationTicks: Record<string, number>;
+  /** Gasto de hoy frente a los límites de presupuesto. */
+  budget: BudgetStatus;
 }
 
 export const MAX_EVENTS = 400;
@@ -63,6 +67,7 @@ export const emptyState: LiveState = {
   tasks: [],
   control: { sessions: [], permissions: [] },
   conversationTicks: {},
+  budget: NO_BUDGET,
 };
 
 const later = (a: string, b: string) => (a > b ? a : b);
@@ -223,6 +228,7 @@ export function fromSnapshot(snapshot: Snapshot): LiveState {
     tasks: snapshot.tasks,
     control: snapshot.control,
     conversationTicks: {},
+    budget: snapshot.budget,
   };
   for (const a of snapshot.agents) {
     state.agents[a.sessionId] = { ...(state.agents[a.sessionId] ?? {}), [a.id]: toAgentView(a) };

@@ -120,6 +120,8 @@ export function useLive(demo: boolean): Live {
           setState((s) => ({ ...s, phases: data.phases }));
         } else if (data.type === 'control') {
           setState((s) => ({ ...s, control: data.control }));
+        } else if (data.type === 'budget') {
+          setState((s) => ({ ...s, budget: data.budget }));
         } else {
           setState((s) => touchConversation(s, data.session));
         }

@@ -55,9 +55,9 @@ function safeReaddir(path: string): string[] {
   }
 }
 
-type Entry = Record<string, unknown>;
+export type Entry = Record<string, unknown>;
 
-function parseLines(text: string): Entry[] {
+export function parseLines(text: string): Entry[] {
   const entries: Entry[] = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
@@ -117,14 +117,14 @@ export function cleanUserText(raw: string): string | null {
   return text || null;
 }
 
-function contentBlocks(message: unknown): unknown[] {
+export function contentBlocks(message: unknown): unknown[] {
   if (!message || typeof message !== 'object') return [];
   const content = (message as { content?: unknown }).content;
   if (typeof content === 'string') return [{ type: 'text', text: content }];
   return Array.isArray(content) ? content : [];
 }
 
-function firstUserText(entry: Entry): string | null {
+export function firstUserText(entry: Entry): string | null {
   for (const block of contentBlocks(entry.message)) {
     const b = block as { type?: string; text?: unknown };
     if (b.type === 'text' && typeof b.text === 'string') {
@@ -135,11 +135,11 @@ function firstUserText(entry: Entry): string | null {
   return null;
 }
 
-const isMain = (e: Entry) => e.isSidechain !== true && e.isMeta !== true;
+export const isMain = (e: Entry) => e.isSidechain !== true && e.isMeta !== true;
 
 // Resumen de una sesión -------------------------------------------------------------------
 
-interface SessionFile {
+export interface SessionFile {
   id: string;
   path: string;
   stat: Stats;
@@ -248,7 +248,7 @@ function summarize(file: SessionFile): Summary {
 // Proyectos -------------------------------------------------------------------------------
 
 /** Todas las sesiones del historial, la más reciente primero. */
-function sessionFiles(claudeDir: string): SessionFile[] {
+export function sessionFiles(claudeDir: string): SessionFile[] {
   const root = join(claudeDir, 'projects');
   const files: SessionFile[] = [];
   for (const name of safeReaddir(root)) {

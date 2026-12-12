@@ -28,6 +28,8 @@ export const EVENT_KINDS = [
 export const EVENT_SOURCES = [
   'claude-code-hook',
   'claude-code-otel',
+  /** Sesiones pasadas importadas de los transcripts de Claude Code. */
+  'claude-code-import',
   'executor',
   /** Avisos generados por el pipeline de AI Office (p. ej. fase lista para aprobar). */
   'pipeline',

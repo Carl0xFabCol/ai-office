@@ -38,13 +38,26 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   - Seguridad: `POST /hooks` y `/v1/*` exigen el token de `~/.ai-office/token`; todas las rutas
     rechazan cabeceras `Host` que no sean localhost (DNS rebinding).
 - `apps/server/src/app.ts`: `GET /api/live` (WebSocket) envía un `snapshot` al conectar y después
-  cada lote de eventos guardado. Además del `Host`, se rechaza cualquier `Origin` que no sea local.
+  cada lote de eventos guardado. Además del `Host`, se rechaza cualquier `Origin` que no sea local
+  (`LOCAL_ORIGIN`: localhost, 127.0.0.1, [::1] y los orígenes de Tauri `tauri.localhost`).
 - `apps/web`: React + Vite. En desarrollo hace proxy de `/api` (con WebSocket) y `/health`.
   - `src/live/`: estado puro (`state.ts`, construido con eventos del formato común), conexión con
     reconexión (`useLive.ts`) y modo demostración (`?demo`, sin servicio).
   - `src/views/` (Proyectos, Orquestación, Sesiones, Consumo, Ajustes) y `src/components/` (mapa de agentes
     con React Flow, actividad, detalle, salida). Estilos en `src/app.css`, sin Tailwind.
-- Escritorio (fase 4): Tauri 2 con el servicio como proceso acompañante.
+- `apps/server/src/routes/settings.ts`: ajustes (`/api/settings`), hooks desde la interfaz
+  (token; escribe `settings.json` con copia, helpers en `src/cli/settings-file.ts`), límites de
+  presupuesto (`src/budget.ts`, en `preferences`; mensaje `budget` del canal en vivo, solo avisa)
+  e importación del historial (`adapters/claude-code/import.ts`, ids deterministas `evt_imp_*`,
+  fuente `claude-code-import`, salta sesiones con eventos de hooks).
+- `apps/server/src/static.ts`: el servicio sirve `apps/web/dist` (o `AI_OFFICE_WEB_DIR`) en `/`.
+- `apps/desktop`: Tauri 2. La ventana abre `http://127.0.0.1:<puerto>/` servido por el servicio;
+  `src-tauri/src/service.rs` reutiliza un servicio que ya responda en `/health` o arranca el
+  empaquetado (`scripts/prepare-resources.mjs`: `pnpm deploy` plano + interfaz + `node.exe`) y lo
+  cierra al salir. Bandeja, una sola instancia, notificaciones y arranque con el sistema
+  (plugins; la capacidad `remote` da permisos solo a `127.0.0.1`/`localhost`). La interfaz habla
+  con Tauri por `window.__TAURI__` en `apps/web/src/live/desktop.ts`. Sin Claude Code del SDK:
+  `AI_OFFICE_CLAUDE_PATH=auto` usa el instalado. El CI de Linux no compila Tauri.
 
 ## Reglas del proyecto
 
@@ -62,7 +75,9 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 
 ## Comandos
 
-`pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format`, `pnpm build`.
+`pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format`, `pnpm build`,
+`pnpm desktop:dev`, `pnpm desktop:build` (instalador NSIS en
+`apps/desktop/src-tauri/target/release/bundle/nsis/`).
 Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (los ejecuta el CI).
 El servidor se arranca en desarrollo con `node --watch --import tsx`, no con `tsx watch`: en
 Windows, `tsx watch` lee la entrada de la terminal y, junto a vite en `pnpm dev`, deja el proceso
@@ -78,7 +93,7 @@ del servidor bloqueado antes de escuchar (la web da `ECONNREFUSED 127.0.0.1:4100
    fases con condiciones de salida, avisos de aprobación, vista de tareas.
    3.5. Panel central: explorar proyectos, sesiones pasadas y conversaciones; lanzar sesiones y
    escribir en ellas con el Claude Agent SDK; permisos de herramientas desde el panel (hecho).
-4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial.
+4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial (hecho).
 
 Fuera del MVP: modo Ejecutar con claves API de terceros (lanzar Claude Code con la cuenta del
 usuario sí entra, en la fase 3.5), resúmenes con IA, aprobaciones
