@@ -186,6 +186,24 @@ pre {
   border-bottom: 1px solid var(--border);
   background: var(--bg2);
 }
+.banner-offline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+.banner-offline > svg {
+  flex: none;
+}
+.banner-offline .muted {
+  color: var(--text2);
+}
+.banner-offline .button {
+  flex: none;
+}
 .session-picker {
   display: flex;
   align-items: center;

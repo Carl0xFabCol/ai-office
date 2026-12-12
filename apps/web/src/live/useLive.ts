@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   generateSampleEvents,
   samplePhases,
@@ -21,6 +21,8 @@ export interface Live {
   state: LiveState;
   connection: Connection;
   actions: OfficeActions;
+  /** Intenta conectar ya, sin esperar al siguiente reintento. */
+  reconnect: () => void;
 }
 
 const DEMO_STEP_MS = 1500;
@@ -88,6 +90,7 @@ function useDemo(enabled: boolean, setState: (fn: (s: LiveState) => LiveState) =
 export function useLive(demo: boolean): Live {
   const [state, setState] = useState<LiveState>(emptyState);
   const [connection, setConnection] = useState<Connection>(demo ? 'demo' : 'connecting');
+  const reconnectRef = useRef<() => void>(() => undefined);
 
   useDemo(demo, setState);
 
@@ -99,7 +102,9 @@ export function useLive(demo: boolean): Live {
     let closed = false;
 
     const connect = () => {
-      setConnection('connecting');
+      retry = null;
+      // Mientras se reintenta se sigue mostrando «Sin conexión», sin parpadear.
+      if (attempts === 0) setConnection('connecting');
       socket = new WebSocket(liveUrl());
       socket.onmessage = (message: MessageEvent<string>) => {
         const data = JSON.parse(message.data) as LiveMessage;
@@ -128,15 +133,23 @@ export function useLive(demo: boolean): Live {
       };
     };
     connect();
+    reconnectRef.current = () => {
+      // Solo si está esperando el siguiente reintento; si ya hay un intento en curso, se deja.
+      if (closed || retry === null) return;
+      clearTimeout(retry);
+      connect();
+    };
 
     return () => {
       closed = true;
+      reconnectRef.current = () => undefined;
       if (retry) clearTimeout(retry);
       socket?.close();
     };
   }, [demo]);
 
   const actions = useMemo(() => (demo ? demoActions(setState) : serverActions), [demo]);
+  const reconnect = useCallback(() => reconnectRef.current(), []);
 
-  return { state, connection, actions };
+  return { state, connection, actions, reconnect };
 }
