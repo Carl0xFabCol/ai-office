@@ -18,6 +18,7 @@ import { Settings } from './views/Settings.js';
 import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
+import { OfflineBanner } from './components/OfflineBanner.js';
 import { formatTokens, formatUsd, projectName } from './live/format.js';
 import { demoControl, serverControl } from './live/control.js';
 import { demoHistory, serverHistory } from './live/history.js';
@@ -53,7 +54,7 @@ export function App() {
   // Navegación de la sección Proyectos: proyecto y conversación abiertos.
   const [browseProject, setBrowseProject] = useState<string | null>(null);
   const [browseSession, setBrowseSession] = useState<string | null>(null);
-  const { state, connection, actions } = useLive(isDemo);
+  const { state, connection, actions, reconnect } = useLive(isDemo);
   const now = useNow();
 
   useEffect(() => {
@@ -200,6 +201,7 @@ export function App() {
             {theme === 'light' ? <Moon {...ICON} /> : <Sun {...ICON} />}
           </button>
         </header>
+        {connection === 'offline' && <OfflineBanner onRetry={reconnect} />}
         <main className="content" key={view}>
           {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
           {view === 'projects' ? (

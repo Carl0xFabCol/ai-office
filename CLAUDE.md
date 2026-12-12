@@ -64,6 +64,9 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 
 `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format`, `pnpm build`.
 Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (los ejecuta el CI).
+El servidor se arranca en desarrollo con `node --watch --import tsx`, no con `tsx watch`: en
+Windows, `tsx watch` lee la entrada de la terminal y, junto a vite en `pnpm dev`, deja el proceso
+del servidor bloqueado antes de escuchar (la web da `ECONNREFUSED 127.0.0.1:4100`).
 
 ## Hoja de ruta del MVP
 
