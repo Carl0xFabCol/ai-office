@@ -1,0 +1,50 @@
+# AI Office
+
+Panel en tiempo real para observar agentes de IA (en el MVP, sesiones de Claude Code): rol de cada
+chat, agentes y subagentes, pasos, tareas, fase del pipeline y consumo de tokens y coste.
+Idioma del producto y de la documentación: español. Identificadores de código en inglés.
+
+## Arquitectura
+
+```
+Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/web
+            ──OTLP http/json──▶   │
+                                  └─ SQLite (solo resúmenes y números)
+```
+
+- `packages/shared`: formato de evento común (`AgentEvent`, esquema zod) y generador de eventos de
+  ejemplo. Es la única dependencia compartida: servicio e interfaz solo conocen este formato.
+- `apps/server`: Fastify. Escucha solo en `127.0.0.1` (puerto `AI_OFFICE_PORT`, 4100 por defecto).
+  Cada fuente entra por un adaptador que traduce al formato común.
+- `apps/web`: React + Vite. En desarrollo hace proxy de `/api` y `/health` al servicio.
+- Escritorio (fase 4): Tauri 2 con el servicio como proceso acompañante.
+
+## Reglas del proyecto
+
+- **Privacidad:** nunca se guarda el texto completo de prompts ni resultados. Los adaptadores
+  generan un `summary` corto por reglas fijas (sin IA) y descartan el original antes de guardar.
+- **Sin dependencias directas de Claude Code** fuera de su adaptador.
+- **Los hooks nunca bloquean a Claude Code:** responder rápido y configurarlos con
+  `onFailure: "continue"`. Las aprobaciones de fase solo avisan.
+- **Temas:** claro y oscuro, grises neutros. El color se reserva para datos que deben llamar la
+  atención (verde trabajando o cumplido, ámbar aprobación pendiente, rojo error o eliminar).
+  Variables en `apps/web/src/theme.css`.
+- Toda tabla nueva lleva `workspace_id`, aunque de momento solo haya un espacio de trabajo.
+
+## Comandos
+
+`pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format`, `pnpm build`.
+Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (los ejecuta el CI).
+
+## Hoja de ruta del MVP
+
+0. Base del repositorio (monorepo, CI, formato de evento, eventos de ejemplo).
+1. Recepción de eventos: receptor de hooks, receptor OTLP, adaptador de Claude Code, SQLite con
+   Drizzle, comando que instala hooks y variables de OpenTelemetry en `~/.claude/settings.json`.
+2. Interfaz en vivo: WebSocket, mapa de agentes (React Flow), actividad, sesiones, consumo.
+3. Roles y pipeline: roles como agentes en `.claude/agents/`, rol inyectado en `SessionStart`,
+   fases con condiciones de salida, avisos de aprobación, vista de tareas.
+4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial.
+
+Fuera del MVP: modo Ejecutar (agentes con claves API de terceros), resúmenes con IA, aprobaciones
+que bloquean herramientas, versión pública.
