@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
+import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import {
@@ -16,11 +17,13 @@ import {
   sessionStartResponse,
   type RoleQuery,
 } from './adapters/claude-code/hooks.js';
+import { ControlManager, type QueryFn } from './adapters/claude-code/control.js';
 import { otlpLogsToEvents } from './adapters/claude-code/otlp.js';
 import type { Db } from './db/client.js';
 import { advancePipeline, listPhaseViews, projectsWithPhases } from './pipeline.js';
 import { getRole, listRoles, seedDefaultRoles } from './roles.js';
-import { registerHistoryRoutes } from './routes/history.js';
+import { registerControlRoutes } from './routes/control.js';
+import { historyOptions, registerHistoryRoutes, type HistoryDeps } from './routes/history.js';
 import { registerOfficeRoutes } from './routes/office.js';
 import { sessionContext } from './session-context.js';
 import {
@@ -45,6 +48,8 @@ export interface BuildOptions {
   claudeDir?: string;
   /** Carpeta raíz de proyectos mientras no se elija otra en Ajustes. */
   projectsRoot?: string;
+  /** Arranque de Claude Code con el Agent SDK; los tests lo sustituyen. */
+  query?: QueryFn;
 }
 
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -130,8 +135,17 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     runPipeline(batch);
   };
 
+  const control = new ControlManager({
+    query: options.query ?? (sdkQuery as QueryFn),
+    now,
+    onChange: (state) => broadcast({ type: 'control', control: state }),
+    onConversation: (session) => broadcast({ type: 'conversation', session }),
+  });
+  app.addHook('onClose', async () => control.closeAll());
+
   const snapshot = (): Snapshot => ({
     ...buildSnapshot(db, workspace),
+    control: control.state(),
     roles: listRoles(db, workspace),
     phases: listPhaseViews(db, workspace),
     tasks: listTasks(db, workspace),
@@ -223,13 +237,15 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     },
   });
 
-  registerHistoryRoutes(app, {
+  const historyDeps: HistoryDeps = {
     db,
     workspace,
     now,
     claudeDir: options.claudeDir ?? join(homedir(), '.claude'),
     defaultProjectsRoot: options.projectsRoot ?? join(homedir(), 'Documents'),
-  });
+  };
+  registerHistoryRoutes(app, historyDeps);
+  registerControlRoutes(app, { control, token, history: () => historyOptions(historyDeps) });
 
   app.get<{ Querystring: { limit?: string } }>('/api/sessions', async (request) => ({
     sessions: listSessions(db, workspace, clampLimit(request.query.limit, 50)),

@@ -5,10 +5,14 @@ import {
   FolderOpen,
   GitBranch,
   Layers,
+  Plus,
   RefreshCw,
   Search,
 } from 'lucide-react';
-import type { HistoryProject, HistorySession } from '@ai-office/shared';
+import type { ControlState, HistoryProject, HistorySession, Role } from '@ai-office/shared';
+import { isLive, ManagedPill } from '../components/Composer.js';
+import { NewSession } from '../components/NewSession.js';
+import type { ControlClient } from '../live/control.js';
 import { Conversation } from '../components/Conversation.js';
 import { OpenPill } from '../components/OpenPill.js';
 import { formatTokens, formatUsd, projectName, timeAgo } from '../live/format.js';
@@ -17,6 +21,10 @@ import { ICON } from '../nav.js';
 
 interface Props {
   history: HistoryClient;
+  control: ControlClient;
+  controlState: ControlState;
+  conversationTicks: Record<string, number>;
+  roles: Role[];
   project: string | null;
   sessionId: string | null;
   onProject: (path: string | null) => void;
@@ -81,7 +89,12 @@ export function Projects(props: Props) {
         <Conversation
           key={sessionId}
           history={props.history}
+          control={props.control}
           sessionId={sessionId}
+          managed={props.controlState.sessions.find((s) => s.id === sessionId)}
+          permissions={props.controlState.permissions.filter((p) => p.sessionId === sessionId)}
+          tick={props.conversationTicks[sessionId] ?? 0}
+          onOpenSession={onSession}
           now={props.now}
         />
       ) : project ? (
@@ -195,9 +208,11 @@ function ProjectRow({
   );
 }
 
-function SessionList({ history, project, onSession, now }: Props & { project: string }) {
+function SessionList(props: Props & { project: string }) {
+  const { history, control, controlState, roles, project, onSession, now } = props;
   const load = useCallback(() => history.sessions(project), [history, project]);
   const { data, error, refresh } = usePolled(load);
+  const [creating, setCreating] = useState(false);
   const sessions = data ?? [];
   return (
     <section className="panel">
@@ -206,6 +221,11 @@ function SessionList({ history, project, onSession, now }: Props & { project: st
         <h2>Sesiones de {projectName(project)}</h2>
         <span className="muted">{sessions.length}</span>
         <span className="spacer" />
+        {control.enabled && !creating && (
+          <button type="button" className="button button-sm" onClick={() => setCreating(true)}>
+            <Plus size={14} strokeWidth={1.75} aria-hidden /> Nueva sesión
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"
@@ -217,6 +237,15 @@ function SessionList({ history, project, onSession, now }: Props & { project: st
         </button>
       </header>
       <p className="muted mono small">{project}</p>
+      {creating && (
+        <NewSession
+          control={control}
+          project={project}
+          roles={roles}
+          onCancel={() => setCreating(false)}
+          onStarted={(id) => onSession(id)}
+        />
+      )}
       {error && <p className="danger small">{error}</p>}
       {!data && !error && <p className="muted">Cargando sesiones…</p>}
       {data && sessions.length === 0 && (
@@ -239,7 +268,14 @@ function SessionList({ history, project, onSession, now }: Props & { project: st
           </thead>
           <tbody>
             {sessions.map((s) => (
-              <SessionRow key={s.id} session={s} onOpen={onSession} now={now} />
+              <SessionRow
+                key={s.id}
+                session={s}
+                managed={controlState.sessions.find((m) => m.id === s.id)}
+                waiting={controlState.permissions.some((p) => p.sessionId === s.id)}
+                onOpen={onSession}
+                now={now}
+              />
             ))}
           </tbody>
         </table>
@@ -250,10 +286,14 @@ function SessionList({ history, project, onSession, now }: Props & { project: st
 
 function SessionRow({
   session: s,
+  managed,
+  waiting,
   onOpen,
   now,
 }: {
   session: HistorySession;
+  managed: ControlState['sessions'][number] | undefined;
+  waiting: boolean;
   onOpen: (id: string) => void;
   now: number;
 }) {
@@ -275,7 +315,11 @@ function SessionRow({
         </div>
       </td>
       <td>
-        <OpenPill open={s.open} />
+        {isLive(managed) ? (
+          <ManagedPill session={managed} waiting={waiting} />
+        ) : (
+          <OpenPill open={s.open} />
+        )}
       </td>
       <td className="num">{s.messages}</td>
       <td className="num">{formatTokens(s.tokensIn + s.tokensOut)}</td>

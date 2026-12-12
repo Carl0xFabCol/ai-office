@@ -7,7 +7,13 @@ import {
 } from '@ai-office/shared';
 import { demoActions, serverActions, type OfficeActions } from './actions.js';
 import { advanceAll, demoRoles, evaluateAll } from './pipeline.js';
-import { applyEvents, emptyState, fromSnapshot, type LiveState } from './state.js';
+import {
+  applyEvents,
+  emptyState,
+  fromSnapshot,
+  touchConversation,
+  type LiveState,
+} from './state.js';
 
 export type Connection = 'connecting' | 'live' | 'offline' | 'demo';
 
@@ -105,8 +111,12 @@ export function useLive(demo: boolean): Live {
           setState((s) => applyEvents(s, data.events));
         } else if (data.type === 'roles') {
           setState((s) => ({ ...s, roles: data.roles }));
-        } else {
+        } else if (data.type === 'phases') {
           setState((s) => ({ ...s, phases: data.phases }));
+        } else if (data.type === 'control') {
+          setState((s) => ({ ...s, control: data.control }));
+        } else {
+          setState((s) => touchConversation(s, data.session));
         }
       };
       socket.onclose = () => {

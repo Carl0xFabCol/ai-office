@@ -63,11 +63,14 @@ const pageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(150),
 });
 
+/** Dónde leer el historial, con la carpeta raíz elegida en Ajustes. */
+export function historyOptions(deps: HistoryDeps): HistoryOptions {
+  const root = getPreferences(deps).projectsRoot;
+  return { claudeDir: deps.claudeDir, projectsRoot: isDirectory(root) ? root : null };
+}
+
 export function registerHistoryRoutes(app: FastifyInstance, deps: HistoryDeps): void {
-  const options = (): HistoryOptions => {
-    const root = getPreferences(deps).projectsRoot;
-    return { claudeDir: deps.claudeDir, projectsRoot: isDirectory(root) ? root : null };
-  };
+  const options = () => historyOptions(deps);
 
   app.get('/api/preferences', async () => getPreferences(deps));
 

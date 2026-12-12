@@ -1432,3 +1432,87 @@ label.check {
 .message-continued {
   margin-top: -8px;
 }
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.composer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+  line-height: 1.5;
+}
+.composer-actions,
+.permission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.composer-note {
+  margin: 12px 0 0;
+}
+.permission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: var(--warn-bg);
+}
+.permission-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--warn-fg);
+}
+.permission-head strong {
+  color: var(--text);
+}
+.permission-label {
+  overflow-wrap: anywhere;
+  color: var(--text2);
+}
+.permission-card p {
+  margin: 0;
+}
+.permission-card pre {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.new-session {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.new-session label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.new-session textarea {
+  width: 100%;
+  resize: vertical;
+}
+.new-session-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.new-session p {
+  margin: 0;
+}

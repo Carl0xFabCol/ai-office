@@ -1,3 +1,4 @@
+import type { ControlState } from './control.js';
 import type { AgentEvent } from './events.js';
 import type { PhaseView, TaskSummary } from './pipeline.js';
 import type { Role } from './roles.js';
@@ -43,6 +44,8 @@ export interface Snapshot {
   /** Fases de todos los proyectos con su progreso. */
   phases: PhaseView[];
   tasks: TaskSummary[];
+  /** Sesiones lanzadas desde el panel y permisos pendientes. */
+  control: ControlState;
 }
 
 /** Mensajes del canal en vivo (`/api/live`). */
@@ -50,6 +53,9 @@ export type LiveMessage =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'events'; events: AgentEvent[] }
   | { type: 'roles'; roles: Role[] }
-  | { type: 'phases'; phases: PhaseView[] };
+  | { type: 'phases'; phases: PhaseView[] }
+  | { type: 'control'; control: ControlState }
+  /** La conversación de una sesión ha cambiado en el disco: hay que releerla. */
+  | { type: 'conversation'; session: string };
 
 export const MAIN_AGENT_ID = 'main';
