@@ -23,7 +23,13 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`setup install`).
   - Seguridad: `POST /hooks` y `/v1/*` exigen el token de `~/.ai-office/token`; todas las rutas
     rechazan cabeceras `Host` que no sean localhost (DNS rebinding).
-- `apps/web`: React + Vite. En desarrollo hace proxy de `/api` y `/health` al servicio.
+- `apps/server/src/app.ts`: `GET /api/live` (WebSocket) envía un `snapshot` al conectar y después
+  cada lote de eventos guardado. Además del `Host`, se rechaza cualquier `Origin` que no sea local.
+- `apps/web`: React + Vite. En desarrollo hace proxy de `/api` (con WebSocket) y `/health`.
+  - `src/live/`: estado puro (`state.ts`, construido con eventos del formato común), conexión con
+    reconexión (`useLive.ts`) y modo demostración (`?demo`, sin servicio).
+  - `src/views/` (Orquestación, Sesiones, Consumo, Ajustes) y `src/components/` (mapa de agentes
+    con React Flow, actividad, detalle, salida). Estilos en `src/app.css`, sin Tailwind.
 - Escritorio (fase 4): Tauri 2 con el servicio como proceso acompañante.
 
 ## Reglas del proyecto

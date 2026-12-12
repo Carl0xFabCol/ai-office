@@ -1,5 +1,11 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
-import { agentEventSchema, type AgentEvent } from '@ai-office/shared';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  agentEventSchema,
+  type AgentEvent,
+  type AgentSummary,
+  type SessionSummary,
+  type Snapshot,
+} from '@ai-office/shared';
 import type { Db } from './db/client.js';
 import { agents, events, sessions } from './db/schema.js';
 
@@ -110,7 +116,7 @@ export function projectForSession(
   return row && row.project !== 'desconocido' ? row.project : undefined;
 }
 
-export function listSessions(db: Db, workspace: string, limit = 50) {
+export function listSessions(db: Db, workspace: string, limit = 50): SessionSummary[] {
   const totals = db
     .select({
       sessionId: events.sessionId,
@@ -170,4 +176,111 @@ export function listEvents(
     .orderBy(desc(events.ts))
     .limit(opts.limit ?? 100)
     .all();
+}
+
+type EventRow = typeof events.$inferSelect;
+
+/** Convierte una fila guardada de nuevo al formato de evento común. */
+export function rowToEvent(row: EventRow): AgentEvent {
+  const hasUsage = row.tokensIn !== null || row.tokensOut !== null || row.usd !== null;
+  return {
+    id: row.id,
+    ts: row.ts,
+    source: row.source as AgentEvent['source'],
+    provider: row.provider,
+    workspace: row.workspaceId,
+    project: row.project,
+    session: row.sessionId,
+    agent: { id: row.agentId, parent: row.agentParent, type: row.agentType, role: row.agentRole },
+    kind: row.kind as AgentEvent['kind'],
+    summary: row.summary,
+    status: row.status as AgentEvent['status'],
+    usage: hasUsage
+      ? {
+          in: row.tokensIn ?? 0,
+          out: row.tokensOut ?? 0,
+          cacheRead: row.cacheRead ?? 0,
+          cacheWrite: row.cacheWrite ?? 0,
+          usd: row.usd ?? 0,
+        }
+      : null,
+    durationMs: row.durationMs,
+    model: row.model,
+  };
+}
+
+/** Agentes de varias sesiones con su consumo acumulado. */
+export function listAgentSummaries(
+  db: Db,
+  workspace: string,
+  sessionIds: string[],
+): AgentSummary[] {
+  if (sessionIds.length === 0) return [];
+  const rows = db
+    .select()
+    .from(agents)
+    .where(and(eq(agents.workspaceId, workspace), inArray(agents.sessionId, sessionIds)))
+    .orderBy(agents.startedAt)
+    .all();
+  const usage = db
+    .select({
+      sessionId: events.sessionId,
+      agentId: sql<string>`coalesce(${events.agentId}, ${MAIN_AGENT})`.as('agent_key'),
+      tokensIn: sql<number>`coalesce(sum(${events.tokensIn}), 0)`.as('sum_in'),
+      tokensOut: sql<number>`coalesce(sum(${events.tokensOut}), 0)`.as('sum_out'),
+      usd: sql<number>`coalesce(sum(${events.usd}), 0)`.as('sum_usd'),
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.workspaceId, workspace),
+        inArray(events.sessionId, sessionIds),
+        eq(events.kind, 'usage'),
+      ),
+    )
+    .groupBy(events.sessionId, sql`agent_key`)
+    .all();
+  const key = (sessionId: string, agentId: string) => `${sessionId}\u0000${agentId}`;
+  const totals = new Map(usage.map((u) => [key(u.sessionId, u.agentId), u]));
+  return rows.map((row) => {
+    const total = totals.get(key(row.sessionId, row.id));
+    return {
+      sessionId: row.sessionId,
+      id: row.id,
+      parentId: row.parentId,
+      type: row.type,
+      role: row.role,
+      status: row.status === 'ended' ? 'ended' : 'active',
+      startedAt: row.startedAt,
+      endedAt: row.endedAt,
+      lastEventAt: row.lastEventAt,
+      tokensIn: total?.tokensIn ?? 0,
+      tokensOut: total?.tokensOut ?? 0,
+      usd: total?.usd ?? 0,
+    };
+  });
+}
+
+export function buildSnapshot(
+  db: Db,
+  workspace: string,
+  opts: { sessions?: number; events?: number } = {},
+): Snapshot {
+  const sessionList = listSessions(db, workspace, opts.sessions ?? 20);
+  const ids = sessionList.map((s) => s.id);
+  const recent =
+    ids.length === 0
+      ? []
+      : db
+          .select()
+          .from(events)
+          .where(and(eq(events.workspaceId, workspace), inArray(events.sessionId, ids)))
+          .orderBy(desc(events.ts))
+          .limit(opts.events ?? 300)
+          .all();
+  return {
+    sessions: sessionList,
+    agents: listAgentSummaries(db, workspace, ids),
+    events: recent.map(rowToEvent),
+  };
 }
