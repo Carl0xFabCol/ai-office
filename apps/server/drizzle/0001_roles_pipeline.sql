@@ -1,4 +1,4 @@
-CREATE TABLE `phases` (
+CREATE TABLE IF NOT EXISTS `phases` (
 	`workspace_id` text NOT NULL,
 	`id` text NOT NULL,
 	`project` text NOT NULL,
@@ -14,8 +14,8 @@ CREATE TABLE `phases` (
 	PRIMARY KEY(`workspace_id`, `id`)
 );
 --> statement-breakpoint
-CREATE INDEX `phases_project_order` ON `phases` (`workspace_id`,`project`,`sort_order`);--> statement-breakpoint
-CREATE TABLE `roles` (
+CREATE INDEX IF NOT EXISTS `phases_project_order` ON `phases` (`workspace_id`,`project`,`sort_order`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `roles` (
 	`workspace_id` text NOT NULL,
 	`id` text NOT NULL,
 	`name` text NOT NULL,
@@ -28,4 +28,4 @@ CREATE TABLE `roles` (
 	PRIMARY KEY(`workspace_id`, `id`)
 );
 --> statement-breakpoint
-CREATE INDEX `events_project_ts` ON `events` (`workspace_id`,`project`,`ts`);
+CREATE INDEX IF NOT EXISTS `events_project_ts` ON `events` (`workspace_id`,`project`,`ts`);
