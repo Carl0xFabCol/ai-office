@@ -1,5 +1,7 @@
+import { X } from 'lucide-react';
 import { agentLabel, clockTime, formatTokens, formatUsd } from '../live/format.js';
 import type { AgentView } from '../live/state.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   agent: AgentView;
@@ -15,8 +17,14 @@ export function AgentDetail({ agent, parentLabel, onClose }: Props) {
         <span className={`status-dot${active ? ' on' : ''}`} aria-hidden />
         <h2>{agentLabel(agent)}</h2>
         <span className="spacer" />
-        <button type="button" className="link-button" onClick={onClose}>
-          Cerrar
+        <button
+          type="button"
+          className="icon-button"
+          title="Cerrar"
+          aria-label="Cerrar el detalle"
+          onClick={onClose}
+        >
+          <X {...ICON} />
         </button>
       </header>
       <dl className="facts">

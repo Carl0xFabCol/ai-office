@@ -1,3 +1,4 @@
+import { Activity, Network, Terminal, TriangleExclamationPoint } from 'lucide-react';
 import { useMemo } from 'react';
 import { MAIN_AGENT_ID } from '@ai-office/shared';
 import { ActivityList } from '../components/ActivityList.js';
@@ -6,6 +7,7 @@ import { AgentMap } from '../components/AgentMap.js';
 import { OutputLog } from '../components/OutputLog.js';
 import { PipelineStrip } from '../components/PipelineStrip.js';
 import { agentLabel } from '../live/format.js';
+import { ICON } from '../nav.js';
 import { projectPhases, type LiveState } from '../live/state.js';
 
 interface Props {
@@ -45,11 +47,13 @@ export function Orchestration({
       )}
       {session?.pendingApproval && (
         <div className="banner-warn" role="status">
-          <span className="dot" /> Claude Code está esperando tu aprobación en esta sesión.
+          <TriangleExclamationPoint {...ICON} aria-hidden /> Claude Code está esperando tu
+          aprobación en esta sesión.
         </div>
       )}
       <section className="panel map-panel">
         <header className="panel-head">
+          <Network {...ICON} className="panel-icon" aria-hidden />
           <h2>Mapa de agentes</h2>
           <span className="muted">
             {agents.filter((a) => a.status === 'active').length} trabajando · {agents.length} en
@@ -68,6 +72,7 @@ export function Orchestration({
         ) : (
           <section className="panel">
             <header className="panel-head">
+              <Activity {...ICON} className="panel-icon" aria-hidden />
               <h2>Actividad</h2>
             </header>
             <ActivityList
@@ -81,6 +86,7 @@ export function Orchestration({
       </div>
       <section className="panel output">
         <header className="panel-head">
+          <Terminal {...ICON} className="panel-icon" aria-hidden />
           <h2>Salida</h2>
           <span className="muted">Resúmenes; el texto completo nunca se guarda</span>
         </header>

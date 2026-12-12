@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Check, ListChecks } from 'lucide-react';
 import { phaseAt, type PhaseView, type TaskSummary } from '@ai-office/shared';
 import { clockTime, projectName, timeAgo } from '../live/format.js';
+import { ICON } from '../nav.js';
 
 interface Props {
   tasks: TaskSummary[];
@@ -27,6 +29,7 @@ export function Tasks({ tasks, phases, project, now }: Props) {
   return (
     <section className="panel">
       <header className="panel-head">
+        <ListChecks {...ICON} className="panel-icon" aria-hidden />
         <h2>Tareas</h2>
         <span className="muted">
           {open} abiertas · {shown.length - open} completadas
@@ -92,9 +95,11 @@ export function Tasks({ tasks, phases, project, now }: Props) {
                   </td>
                   <td>
                     {task.status === 'done' ? (
-                      <span className="pill pill-ok">Completada</span>
+                      <span className="pill pill-ok">
+                        <Check size={12} strokeWidth={2.5} aria-hidden /> Completada
+                      </span>
                     ) : (
-                      <span className="muted">Abierta</span>
+                      <span className="pill pill-neutral">Abierta</span>
                     )}
                   </td>
                   <td>

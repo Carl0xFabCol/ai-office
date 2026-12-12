@@ -20,6 +20,8 @@
   --danger-fg: #e59a9a;
   --danger-bg: #2a1616;
   --map-dot: #2a2a2d;
+  --hover: #1f1f22;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.25);
   color-scheme: dark;
 }
 .t-light {
@@ -41,5 +43,7 @@
   --danger-fg: #b3261e;
   --danger-bg: #fbeceb;
   --map-dot: #dcdce0;
+  --hover: #f0f0f2;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.06);
   color-scheme: light;
 }
