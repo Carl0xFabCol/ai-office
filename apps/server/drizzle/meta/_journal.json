@@ -15,6 +15,13 @@
       "when": 1797088307482,
       "tag": "0001_roles_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797096117782,
+      "tag": "0002_preferencias",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Coins,
+  FolderOpen,
   Layers,
   ListChecks,
   Network,
@@ -11,7 +12,15 @@ import {
 } from 'lucide-react';
 
 export type View =
-  'orchestration' | 'pipeline' | 'tasks' | 'roles' | 'sessions' | 'usage' | 'settings' | 'guide';
+  | 'projects'
+  | 'orchestration'
+  | 'pipeline'
+  | 'tasks'
+  | 'roles'
+  | 'sessions'
+  | 'usage'
+  | 'settings'
+  | 'guide';
 
 export interface NavItem {
   id: View;
@@ -21,6 +30,7 @@ export interface NavItem {
 
 /** Secciones de la barra lateral, con el icono que las identifica en toda la interfaz. */
 export const NAV: NavItem[] = [
+  { id: 'projects', label: 'Proyectos', icon: FolderOpen },
   { id: 'orchestration', label: 'Orquestación', icon: Network },
   { id: 'pipeline', label: 'Pipeline', icon: Workflow },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },

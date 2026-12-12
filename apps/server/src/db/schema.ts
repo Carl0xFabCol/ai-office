@@ -111,3 +111,15 @@ export const phases = sqliteTable(
     index('phases_project_order').on(t.workspaceId, t.project, t.sortOrder),
   ],
 );
+
+/** Preferencias del espacio de trabajo, como la carpeta raíz de proyectos. */
+export const preferences = sqliteTable(
+  'preferences',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    key: text('key').notNull(),
+    value: text('value').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.key] })],
+);

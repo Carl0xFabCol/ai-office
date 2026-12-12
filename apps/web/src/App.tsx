@@ -3,6 +3,7 @@ import { Activity, Bot, Coins, Moon, Sun, TriangleExclamationPoint } from 'lucid
 import { Guide } from './views/Guide.js';
 import { Orchestration } from './views/Orchestration.js';
 import { Pipeline } from './views/Pipeline.js';
+import { Projects } from './views/Projects.js';
 import { Roles } from './views/Roles.js';
 import { Sessions } from './views/Sessions.js';
 import { Settings } from './views/Settings.js';
@@ -10,6 +11,7 @@ import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
 import { formatTokens, formatUsd, projectName } from './live/format.js';
+import { demoHistory, serverHistory } from './live/history.js';
 import { knownProjects, latestSessionId, projectPhases } from './live/state.js';
 import { useLive, type Connection } from './live/useLive.js';
 import { useNow } from './live/useNow.js';
@@ -30,6 +32,7 @@ function initialTheme(): Theme {
 }
 
 const isDemo = new URLSearchParams(location.search).has('demo');
+const history = isDemo ? demoHistory : serverHistory;
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
@@ -37,6 +40,9 @@ export function App() {
   const [chosenSession, setChosenSession] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [chosenProject, setChosenProject] = useState<string | null>(null);
+  // Navegación de la sección Proyectos: proyecto y conversación abiertos.
+  const [browseProject, setBrowseProject] = useState<string | null>(null);
+  const [browseSession, setBrowseSession] = useState<string | null>(null);
   const { state, connection, actions } = useLive(isDemo);
   const now = useNow();
 
@@ -64,6 +70,20 @@ export function App() {
     setChosenProject(null);
     setSelectedAgent(null);
     setView('orchestration');
+  }, []);
+
+  /** Elegir un proyecto también lo elige para Roles, Pipeline y Tareas. */
+  const browseTo = useCallback((path: string | null) => {
+    setBrowseProject(path);
+    setBrowseSession(null);
+    if (path) setChosenProject(path);
+  }, []);
+
+  const openConversation = useCallback((id: string, path: string) => {
+    setBrowseProject(path);
+    setBrowseSession(id);
+    setChosenProject(path);
+    setView('projects');
   }, []);
 
   const sessions = Object.values(state.sessions).sort((a, b) =>
@@ -153,10 +173,20 @@ export function App() {
         </header>
         <main className="content" key={view}>
           {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
-          {view === 'guide' ? (
+          {view === 'projects' ? (
+            <Projects
+              history={history}
+              project={browseProject}
+              sessionId={browseSession}
+              onProject={browseTo}
+              onSession={setBrowseSession}
+              onOpenSettings={() => setView('settings')}
+              now={now}
+            />
+          ) : view === 'guide' ? (
             <Guide demo={isDemo} onNavigate={setView} />
           ) : view === 'settings' ? (
-            <Settings theme={theme} onTheme={setTheme} demo={isDemo} />
+            <Settings theme={theme} onTheme={setTheme} demo={isDemo} history={history} />
           ) : view === 'roles' ? (
             <Roles
               roles={state.roles}
@@ -188,7 +218,13 @@ export function App() {
               now={now}
             />
           ) : view === 'sessions' ? (
-            <Sessions state={state} selectedId={sessionId} onOpen={openSession} now={now} />
+            <Sessions
+              state={state}
+              selectedId={sessionId}
+              onOpen={openSession}
+              onConversation={openConversation}
+              now={now}
+            />
           ) : (
             <Usage state={state} sessionId={sessionId} onOpenSession={openSession} />
           )}

@@ -58,6 +58,11 @@ const STEPS: { title: string; body: ReactNode }[] = [
 
 const SECTIONS: { id: View; what: string; how: string }[] = [
   {
+    id: 'projects',
+    what: 'Tus carpetas de proyecto: las que ya tienen sesiones de Claude Code y las subcarpetas de la carpeta de proyectos. Dentro de cada una, sus sesiones pasadas y abiertas, y la conversación completa de cada sesión.',
+    how: 'Pulsa un proyecto para ver sus sesiones y una sesión para leer la conversación. Elegir un proyecto también lo elige en Roles, Pipeline y Tareas. La carpeta de proyectos se cambia en Ajustes.',
+  },
+  {
     id: 'orchestration',
     what: 'El mapa de agentes de la sesión: el agente principal, los subagentes que lanza y quién lanzó a quién. Las conexiones animadas son agentes trabajando ahora.',
     how: 'Pulsa un agente en el mapa o en Actividad para ver su rol, sus tokens, su coste y sus últimos pasos. Abajo, Salida muestra los eventos en orden.',
@@ -80,7 +85,7 @@ const SECTIONS: { id: View; what: string; how: string }[] = [
   {
     id: 'sessions',
     what: 'Todas las sesiones recibidas, con su estado, sus agentes, el modelo, los tokens y el coste.',
-    how: 'Pulsa el nombre de un proyecto para abrir esa sesión en Orquestación.',
+    how: 'Pulsa el nombre de un proyecto para abrir esa sesión en Orquestación, o Conversación para leerla completa.',
   },
   {
     id: 'usage',
@@ -89,7 +94,7 @@ const SECTIONS: { id: View; what: string; how: string }[] = [
   },
   {
     id: 'settings',
-    what: 'El tema claro u oscuro, los comandos para conectar Claude Code y el acceso a la demostración.',
+    what: 'La carpeta de proyectos, el tema claro u oscuro, los comandos para conectar Claude Code y el acceso a la demostración.',
     how: 'El tema también se cambia con el botón del sol o la luna de la barra superior.',
   },
 ];
@@ -269,6 +274,10 @@ export function Guide({ demo, onNavigate }: Props) {
             <li>El servicio solo acepta conexiones de tu propio ordenador.</li>
             <li>Los eventos llevan un token local guardado en ~/.ai-office/token.</li>
             <li>De cada paso se guarda un resumen corto; el texto completo se descarta.</li>
+            <li>
+              Las conversaciones de Proyectos se leen del historial de Claude Code al abrirlas y no
+              se copian a la base de datos de AI Office.
+            </li>
           </ul>
         </section>
 

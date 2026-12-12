@@ -23,6 +23,10 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
     fases del pipeline con condiciones de salida evaluadas a partir de eventos (reglas en
     `packages/shared/src/pipeline.ts`, compartidas con el modo `?demo`). En `SessionStart` el hook
     responde con el rol y la fase actual como `additionalContext`.
+  - `src/adapters/claude-code/history.ts` + `src/routes/history.ts`: proyectos, sesiones pasadas y
+    conversaciones leídos del historial de Claude Code (`~/.claude/projects/*/<sesión>.jsonl` y
+    `~/.claude/sessions/*.json` para las abiertas). Solo lectura; el texto se lee al pedirlo y
+    nunca se guarda en SQLite. La carpeta raíz de proyectos se guarda en la tabla `preferences`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).
@@ -33,7 +37,7 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 - `apps/web`: React + Vite. En desarrollo hace proxy de `/api` (con WebSocket) y `/health`.
   - `src/live/`: estado puro (`state.ts`, construido con eventos del formato común), conexión con
     reconexión (`useLive.ts`) y modo demostración (`?demo`, sin servicio).
-  - `src/views/` (Orquestación, Sesiones, Consumo, Ajustes) y `src/components/` (mapa de agentes
+  - `src/views/` (Proyectos, Orquestación, Sesiones, Consumo, Ajustes) y `src/components/` (mapa de agentes
     con React Flow, actividad, detalle, salida). Estilos en `src/app.css`, sin Tailwind.
 - Escritorio (fase 4): Tauri 2 con el servicio como proceso acompañante.
 
@@ -41,6 +45,7 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 
 - **Privacidad:** nunca se guarda el texto completo de prompts ni resultados. Los adaptadores
   generan un `summary` corto por reglas fijas (sin IA) y descartan el original antes de guardar.
+  La vista de conversación lee el historial de Claude Code del disco al pedirla, sin copiarlo.
 - **Sin dependencias directas de Claude Code** fuera de su adaptador.
 - **Los hooks nunca bloquean a Claude Code:** responder rápido y configurarlos con
   `onFailure: "continue"`. Las aprobaciones de fase solo avisan.
@@ -62,7 +67,10 @@ Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (l
 2. Interfaz en vivo: WebSocket, mapa de agentes (React Flow), actividad, sesiones, consumo.
 3. Roles y pipeline: roles como agentes en `.claude/agents/`, rol inyectado en `SessionStart`,
    fases con condiciones de salida, avisos de aprobación, vista de tareas.
+   3.5. Panel central: explorar proyectos, sesiones pasadas y conversaciones (hecho); lanzar
+   sesiones y escribir en ellas con el Claude Agent SDK; permisos de herramientas desde el panel.
 4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial.
 
-Fuera del MVP: modo Ejecutar (agentes con claves API de terceros), resúmenes con IA, aprobaciones
+Fuera del MVP: modo Ejecutar con claves API de terceros (lanzar Claude Code con la cuenta del
+usuario sí entra, en la fase 3.5), resúmenes con IA, aprobaciones
 que bloquean herramientas, versión pública.
