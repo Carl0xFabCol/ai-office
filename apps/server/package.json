@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsup && cp -r drizzle dist/",
+    "build": "tsup && node -e \"require('node:fs').cpSync('drizzle', 'dist/drizzle', { recursive: true })\"",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "setup": "tsx src/cli/main.ts",
+    "hooks": "tsx src/cli/main.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

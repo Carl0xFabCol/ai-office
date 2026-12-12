@@ -20,7 +20,7 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
     resumen (`summarize.ts`). Único código que conoce los nombres y campos de Claude Code.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
-  - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`setup install`).
+  - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).
   - Seguridad: `POST /hooks` y `/v1/*` exigen el token de `~/.ai-office/token`; todas las rutas
     rechazan cabeceras `Host` que no sean localhost (DNS rebinding).
 - `apps/web`: React + Vite. En desarrollo hace proxy de `/api` y `/health` al servicio.
