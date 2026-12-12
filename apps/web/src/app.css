@@ -393,6 +393,8 @@ a:focus-visible {
   white-space: nowrap;
 }
 .activity-side {
+  flex: none;
+  white-space: nowrap;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
