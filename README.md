@@ -1,9 +1,12 @@
 # AI Office
 
-Panel en tiempo real para trabajar con agentes de IA: qué hace cada agente, qué rol tiene cada chat,
-en qué fase está el proyecto y cuánto consume cada uno. El MVP observa sesiones de Claude Code.
+Aplicación de escritorio para dirigir entregas de software, configurar flujos de agentes
+y observar sesiones de Claude Code. La sección **Factoría** reúne el diseñador, las conexiones,
+la ejecución y la revisión de cambios.
 
-> Estado: fase 4 (app de escritorio). Ver la hoja de ruta en `CLAUDE.md`.
+> Rama de desarrollo v2. Consulta la [guía de uso y límites actuales](docs/factoria.md).
+
+[Plan de evolución hacia una factoría de software con Claude, Codex y proveedores por API](docs/plan-factoria.md)
 
 ## Requisitos
 

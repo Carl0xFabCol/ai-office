@@ -23,7 +23,13 @@ import type { Db } from './db/client.js';
 import { advancePipeline, listPhaseViews, projectsWithPhases } from './pipeline.js';
 import { getRole, listRoles, seedDefaultRoles } from './roles.js';
 import { registerControlRoutes } from './routes/control.js';
-import { historyOptions, registerHistoryRoutes, type HistoryDeps } from './routes/history.js';
+import {
+  getPreferences,
+  historyOptions,
+  registerHistoryRoutes,
+  type HistoryDeps,
+} from './routes/history.js';
+import { registerFactory } from './routes/factory.js';
 import { registerOfficeRoutes } from './routes/office.js';
 import { sessionContext } from './session-context.js';
 import {
@@ -267,6 +273,14 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     defaultProjectsRoot: options.projectsRoot ?? join(homedir(), 'Documents'),
   };
   registerHistoryRoutes(app, historyDeps);
+  registerFactory(
+    app,
+    db,
+    workspace,
+    options.home ?? join(homedir(), '.ai-office'),
+    requireToken,
+    () => getPreferences(historyDeps).projectsRoot,
+  );
   registerControlRoutes(app, { control, token, history: () => historyOptions(historyDeps) });
   registerSettingsRoutes(app, {
     db,

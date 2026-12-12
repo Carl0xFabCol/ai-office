@@ -1,4 +1,5 @@
 import {
+  Factory,
   BookOpen,
   Coins,
   FolderOpen,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 
 export type View =
+  | 'factory'
   | 'projects'
   | 'orchestration'
   | 'pipeline'
@@ -30,6 +32,7 @@ export interface NavItem {
 
 /** Secciones de la barra lateral, con el icono que las identifica en toda la interfaz. */
 export const NAV: NavItem[] = [
+  { id: 'factory', label: 'Factoría', icon: Factory },
   { id: 'projects', label: 'Proyectos', icon: FolderOpen },
   { id: 'orchestration', label: 'Orquestación', icon: Network },
   { id: 'pipeline', label: 'Pipeline', icon: Workflow },

@@ -1,0 +1,401 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { join, dirname, basename, isAbsolute } from 'node:path';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import {
+  createRun,
+  deliverySchema,
+  readiness,
+  settle,
+  contextFor,
+  resetFrom,
+  repairFailure,
+  type Step,
+  type Run,
+} from '@ai-office/shared';
+import { factoryRuns } from '../db/schema.js';
+import type { Db } from '../db/client.js';
+import { execute, local, type Keys } from '../adapters/factory.js';
+import { codex } from '../adapters/codex.js';
+
+const action = z.object({
+  id: z.uuid(),
+  revision: z.number().int(),
+  op: z.enum([
+    'auto',
+    'manual',
+    'pause',
+    'resume',
+    'cancel',
+    'start',
+    'reject',
+    'retry',
+    'restore',
+  ]),
+  step: z.string().optional(),
+  session: z.uuid().optional(),
+  text: z.string().max(200000).default(''),
+});
+type Guard = (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+export function registerFactory(
+  app: FastifyInstance,
+  db: Db,
+  workspace: string,
+  home: string,
+  guard: Guard,
+  root: () => string,
+) {
+  const auth = { onRequest: guard };
+  const keys: Keys = {};
+  const runs = new Map<string, Run>();
+  const controllers = new Map<string, AbortController>();
+  const folder = join(home, 'deliveries');
+  const document = (id: string) => join(folder, z.uuid().parse(id) + '.json');
+  const save = (run: Run) => {
+    run.revision++;
+    const { id, created, paused, cancelled, revision, states } = run;
+    const state = { id, created, paused, cancelled, revision, states, origin: run.origin };
+    const value = JSON.stringify(state, (key, v) => (key === 'output' ? undefined : v));
+    const updatedAt = new Date().toISOString();
+    db.insert(factoryRuns)
+      .values({ workspaceId: workspace, id: run.id, state: value, updatedAt })
+      .onConflictDoUpdate({
+        target: [factoryRuns.workspaceId, factoryRuns.id],
+        set: { state: value, updatedAt },
+      })
+      .run();
+    runs.set(run.id, run);
+  };
+  for (const row of db
+    .select()
+    .from(factoryRuns)
+    .where(eq(factoryRuns.workspaceId, workspace))
+    .all()) {
+    try {
+      const input = deliverySchema.parse(JSON.parse(readFileSync(document(row.id), 'utf8')));
+      const run: Run = { ...JSON.parse(row.state), ...input };
+      runs.set(run.id, run);
+      for (const a of Object.values(run.states))
+        if (a.status === 'running') {
+          a.status = 'unknown';
+          run.paused = true;
+        }
+    } catch {
+      app.log.warn('No se pudo recuperar una entrega. Revisa los documentos locales.');
+    }
+  }
+  let closing = false;
+  const shutdown = new AbortController();
+  app.addHook('onClose', async () => {
+    closing = true;
+    shutdown.abort();
+    for (const c of controllers.values()) c.abort();
+  });
+  app.get('/api/factory', auth, async (_, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { root: root(), keys: Object.keys(keys), runs: [...runs.values()].reverse() };
+  });
+  app.post('/api/factory/key', auth, async (req, reply) => {
+    const parsed = z
+      .object({ engine: z.enum(['openai', 'anthropic']), key: z.string().trim().max(4096) })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Perfil no válido' });
+    const { engine, key } = parsed.data;
+    if (key) keys[engine] = key;
+    else delete keys[engine];
+    return { ok: true };
+  });
+  app.post('/api/factory/codex', auth, async (req, reply) => {
+    const login = z.object({ login: z.boolean() }).parse(req.body).login;
+    try {
+      return {
+        result: await codex(
+          AbortSignal.any([shutdown.signal, AbortSignal.timeout(login ? 180000 : 12000)]),
+          undefined,
+          login,
+        ),
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+  app.post('/api/factory/create', auth, async (req, reply) => {
+    const parse = z
+      .object({
+        input: deliverySchema,
+        mode: z.enum(['open', 'create', 'branch', 'clone']),
+        url: z.string().default(''),
+      })
+      .safeParse(req.body);
+    if (!parse.success) return reply.code(400).send({ error: parse.error.issues[0]?.message });
+    const { input, mode, url } = parse.data;
+    let origin: Run['origin'];
+    const id = randomUUID();
+    if (!isAbsolute(input.project))
+      return reply.code(400).send({ error: 'Usa la ruta completa de la carpeta.' });
+    try {
+      const git = (cwd: string, ...args: string[]) =>
+        local('git', args, cwd, AbortSignal.timeout(120000));
+      if (mode === 'create') {
+        mkdirSync(input.project);
+        await git(input.project, 'init');
+      } else if (mode === 'clone') {
+        const remote = new URL(url);
+        if (
+          remote.protocol !== 'https:' ||
+          remote.username ||
+          remote.password ||
+          remote.search ||
+          remote.hash
+        )
+          throw new Error();
+        await git(dirname(input.project), 'clone', '--', remote.href, input.project);
+      } else if (mode === 'branch') {
+        const repo = realpathSync(input.project);
+        origin = {
+          path: repo,
+          branch: await git(repo, 'symbolic-ref', '--short', 'HEAD'),
+          base: await git(repo, 'rev-parse', 'HEAD'),
+        };
+        const target = join(dirname(repo), basename(repo) + '-' + id.slice(0, 8));
+        await git(repo, 'worktree', 'add', '-b', 'delivery/' + id.slice(0, 8), target, origin.base);
+        input.project = target;
+      }
+      if (!statSync(input.project).isDirectory()) throw new Error();
+      input.project = realpathSync(input.project);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(document(id), JSON.stringify(input, null, 2), { flag: 'wx', mode: 0o600 });
+      const run = createRun(input, id);
+      if (origin) run.origin = origin;
+      save(run);
+      return run;
+    } catch {
+      return reply.code(400).send({
+        error:
+          'No se pudo preparar la entrega. Comprueba carpeta, permisos, Git y revisión de origen. Se conservan los archivos creados.',
+      });
+    }
+  });
+
+  const merging = new Set<string>();
+  app.post('/api/factory/review', auth, async (req, reply) => {
+    const parsed = z
+      .object({
+        id: z.uuid(),
+        revision: z.number().int(),
+        merge: z
+          .string()
+          .regex(/^[a-f0-9]{40,64}$/)
+          .optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Revisión no válida' });
+    const { id, revision, merge } = parsed.data;
+    const run = runs.get(id);
+    if (!run || !run.origin || run.revision !== revision || merging.has(id))
+      return reply.code(409).send({ error: 'Actualiza la entrega antes de revisar.' });
+    const { origin, project } = run;
+    const git = (path: string, ...args: string[]) =>
+      local('git', args, path, AbortSignal.timeout(30000));
+    if (merge) merging.add(id);
+    try {
+      const head = await git(project, 'rev-parse', 'HEAD');
+      const pending = await git(project, 'status', '--porcelain');
+      const clean = !pending && !(await git(origin.path, 'status', '--porcelain'));
+      const ready =
+        clean &&
+        head !== origin.base &&
+        !origin.integrated &&
+        !run.paused &&
+        !run.cancelled &&
+        Object.values(run.states).every((a) => a.status === 'done' || a.status === 'skipped') &&
+        (await git(origin.path, 'symbolic-ref', '--short', 'HEAD')) === origin.branch &&
+        (await git(origin.path, 'rev-parse', 'HEAD')) === origin.base &&
+        (await git(project, 'merge-base', origin.base, head)) === origin.base;
+      if (merge) {
+        if (!ready || head !== merge || run.revision !== revision)
+          return reply
+            .code(409)
+            .send({ error: 'La rama o la entrega han cambiado. Revisa de nuevo.' });
+        await git(origin.path, 'merge', '--ff-only', head);
+        origin.integrated = head;
+        save(run);
+        return { head, ready: false, diff: 'Integración completada' };
+      }
+      const diff = await git(
+        project,
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        origin.base,
+        head,
+        '--',
+      );
+      return { head, ready, diff, pending };
+    } catch {
+      return reply.code(409).send({
+        error: 'Git no pudo completar la operación. Revisa el historial y los cambios locales.',
+      });
+    } finally {
+      if (merge) merging.delete(id);
+    }
+  });
+  function occupied(run: Run, s: Step) {
+    for (const id of merging) {
+      const item = runs.get(id);
+      if (item?.origin?.path === run.project || item?.project === run.project) return true;
+    }
+    const exclusive = s.write || s.engine === 'check';
+    for (const other of runs.values())
+      if (
+        other.project.toLowerCase() === run.project.toLowerCase() &&
+        other.flow.steps.some(
+          (n) =>
+            other.states[n.id]!.status === 'running' &&
+            (exclusive || n.write || n.engine === 'check'),
+        )
+      )
+        return true;
+    return false;
+  }
+  function launch(run: Run, s: Step, text: string) {
+    const id = run.id;
+    const a = run.states[s.id]!;
+    a.status = 'running';
+    save(run);
+    const controller = new AbortController();
+    controllers.set(id + s.id, controller);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(s.timeout * 1000)]);
+    const finish = (ok: boolean, output: string) => {
+      controllers.delete(id + s.id);
+      if (closing || run.cancelled) return;
+      a.status = ok ? 'done' : 'failed';
+      a.output = output;
+      a.finished = new Date().toISOString();
+      if (!ok && !signal.aborted && s.engine === 'check') repairFailure(run, s);
+      settle(run);
+      save(run);
+      schedule(run);
+    };
+    void execute({
+      step: s,
+      cwd: run.project,
+      prompt: text,
+      keys,
+      signal,
+      resume: a.session,
+      onThread: (thread) => {
+        if (!closing && !run.cancelled) {
+          a.session = thread;
+          save(run);
+        }
+      },
+    }).then(
+      (result) => finish(true, result),
+      (err) =>
+        finish(
+          false,
+          signal.aborted ? 'Tiempo agotado. Verifica los cambios.' : (err as Error).message,
+        ),
+    );
+  }
+  // Explicit one-run consent. Never persist authorization across restarts.
+  function schedule(run: Run) {
+    if (!run.automatic || run.paused || run.cancelled || closing) return;
+    for (const s of run.flow.steps) {
+      const a = run.states[s.id]!;
+      if (
+        a.status !== 'pending' ||
+        readiness(run, s) !== 'ready' ||
+        ['human', 'claude'].includes(s.engine) ||
+        occupied(run, s)
+      )
+        continue;
+      if (
+        Object.values(run.states).filter((x) => x.status === 'running').length >= run.flow.parallel
+      )
+        break;
+      if (
+        s.needs.some(
+          (id) => run.states[id]!.status !== 'skipped' && run.states[id]!.output === undefined,
+        )
+      )
+        continue;
+      if ((s.engine === 'openai' || s.engine === 'anthropic') && !keys[s.engine]) continue;
+      a.count++;
+      a.started = new Date().toISOString();
+      launch(run, s, contextFor(run, s));
+    }
+    if (!Object.values(run.states).some((a) => a.status === 'running')) run.automatic = false;
+  }
+  app.post('/api/factory/action', auth, async (req, reply) => {
+    const conflict = (error: string) => reply.code(409).send({ error });
+    const parsed = action.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Acción no válida' });
+    const { id, revision, op, step, text } = parsed.data;
+    const run = runs.get(id);
+    if (!run || merging.has(id) || run.cancelled || revision !== run.revision)
+      return conflict('La ejecución cambió. Actualiza la vista.');
+    const active = run.flow.steps.filter((s) => run.states[s.id]!.status === 'running');
+    if (op === 'auto' || op === 'manual') {
+      run.automatic = op === 'auto';
+      run.paused = false;
+    } else if (op === 'cancel') {
+      run.cancelled = true;
+      run.automatic = false;
+      for (const s of active) {
+        controllers.get(id + s.id)?.abort();
+        run.states[s.id]!.status = 'unknown';
+      }
+    } else if (op === 'pause' || op === 'resume') {
+      run.paused = op === 'pause';
+      run.automatic = false;
+    } else {
+      const s = run.flow.steps.find((n) => n.id === step);
+      if (!s || run.paused) return conflict('Paso no disponible');
+      const a = run.states[s.id]!;
+      if (op === 'restore') {
+        if (a.status !== 'done' || a.output !== undefined || !text.trim())
+          return conflict('Este resultado no se puede reponer');
+        a.output = text;
+      } else if (op === 'retry') {
+        if (
+          active.length ||
+          !['done', 'failed', 'unknown'].includes(a.status) ||
+          a.count >= s.attempts
+        )
+          return conflict('No quedan intentos o hay procesos activos');
+        resetFrom(run, s.id);
+      } else {
+        if (
+          a.status !== 'pending' ||
+          readiness(run, s) !== 'ready' ||
+          active.length >= run.flow.parallel
+        )
+          return conflict('Revisa dependencias y concurrencia');
+        const manual = s.engine === 'human' || s.engine === 'claude';
+        if ((op === 'reject' && !manual) || (!text.trim() && !['check', 'diff'].includes(s.engine)))
+          return conflict('Falta el contenido del paso');
+        if (occupied(run, s))
+          return conflict('Hay otro proceso en esta carpeta. Espera o crea una rama aislada.');
+        a.count++;
+        a.started = new Date().toISOString();
+        if (manual) {
+          if (s.engine === 'claude' && parsed.data.session) a.session = parsed.data.session;
+          a.status = op === 'reject' ? 'failed' : 'done';
+          a.output = text;
+          a.finished = a.started;
+        } else {
+          launch(run, s, text);
+          return run;
+        }
+      }
+    }
+    settle(run);
+    save(run);
+    schedule(run);
+    return run;
+  });
+}

@@ -10,6 +10,7 @@ import {
   TriangleExclamationPoint,
 } from 'lucide-react';
 import { Guide } from './views/Guide.js';
+import { Factory } from './views/Factory.js';
 import { Orchestration } from './views/Orchestration.js';
 import { Pipeline } from './views/Pipeline.js';
 import { Projects } from './views/Projects.js';
@@ -50,7 +51,7 @@ const control = isDemo ? demoControl : serverControl;
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [view, setView] = useState<View>('orchestration');
+  const [view, setView] = useState<View>('factory');
   const [chosenSession, setChosenSession] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [chosenProject, setChosenProject] = useState<string | null>(null);
@@ -153,7 +154,9 @@ export function App() {
       </nav>
       <div className="main">
         <header className="header">
-          {sessions.length > 0 ? (
+          {view === 'factory' ? (
+            <strong>Espacio de desarrollo</strong>
+          ) : sessions.length > 0 ? (
             <label className="session-picker">
               <span className="muted">Sesión</span>
               <select
@@ -175,7 +178,7 @@ export function App() {
           ) : (
             <span className="muted">Sin sesiones</span>
           )}
-          {session && (
+          {view !== 'factory' && session && (
             <span className="totals">
               <span>
                 <Activity {...ICON} size={14} aria-hidden />
@@ -222,7 +225,17 @@ export function App() {
         {connection === 'offline' && <OfflineBanner onRetry={reconnect} />}
         <main className="content" key={view}>
           {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
-          {view === 'projects' ? (
+          {view === 'factory' ? (
+            <Factory
+              demo={isDemo}
+              projects={knownProjects(state)}
+              openClaude={(path) => {
+                setBrowseProject(path);
+                setBrowseSession(null);
+                setView('projects');
+              }}
+            />
+          ) : view === 'projects' ? (
             <Projects
               history={history}
               control={control}
