@@ -1,11 +1,21 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { openDb } from './db/client.js';
+import { loadOrCreateToken } from './token.js';
 
 const config = loadConfig();
-const app = buildApp({ logger: true });
+const token = loadOrCreateToken(config.home);
+const { db, close } = openDb(config.dbPath);
+const app = buildApp({ db, token, workspace: config.workspace, logger: true });
+
+app.addHook('onClose', async () => close());
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => void app.close().then(() => process.exit(0)));
+}
 
 try {
   await app.listen({ host: config.host, port: config.port });
+  app.log.info(`Base de datos: ${config.dbPath}`);
 } catch (error) {
   app.log.error(error);
   process.exit(1);

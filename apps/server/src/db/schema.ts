@@ -1,0 +1,70 @@
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+/**
+ * Todas las tablas llevan `workspace_id`, aunque de momento solo exista `local`.
+ * Solo se guardan resúmenes y números: nunca el texto de prompts ni resultados.
+ */
+
+export const events = sqliteTable(
+  'events',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    ts: text('ts').notNull(),
+    source: text('source').notNull(),
+    provider: text('provider').notNull(),
+    project: text('project').notNull(),
+    sessionId: text('session_id').notNull(),
+    agentId: text('agent_id'),
+    agentParent: text('agent_parent'),
+    agentType: text('agent_type'),
+    agentRole: text('agent_role'),
+    kind: text('kind').notNull(),
+    summary: text('summary').notNull(),
+    status: text('status').notNull(),
+    tokensIn: integer('tokens_in'),
+    tokensOut: integer('tokens_out'),
+    cacheRead: integer('cache_read'),
+    cacheWrite: integer('cache_write'),
+    usd: real('usd'),
+    durationMs: integer('duration_ms'),
+    model: text('model'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    index('events_session_ts').on(t.workspaceId, t.sessionId, t.ts),
+  ],
+);
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    project: text('project').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model'),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    lastEventAt: text('last_event_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** Agentes de una sesión. El agente principal usa el id `main`. */
+export const agents = sqliteTable(
+  'agents',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    id: text('id').notNull(),
+    parentId: text('parent_id'),
+    type: text('type'),
+    role: text('role'),
+    status: text('status').notNull(),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    lastEventAt: text('last_event_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.sessionId, t.id] })],
+);
