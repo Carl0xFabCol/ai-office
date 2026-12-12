@@ -1,3 +1,4 @@
+import type { BudgetStatus } from './budget.js';
 import type { ControlState } from './control.js';
 import type { AgentEvent } from './events.js';
 import type { PhaseView, TaskSummary } from './pipeline.js';
@@ -46,6 +47,7 @@ export interface Snapshot {
   tasks: TaskSummary[];
   /** Sesiones lanzadas desde el panel y permisos pendientes. */
   control: ControlState;
+  budget: BudgetStatus;
 }
 
 /** Mensajes del canal en vivo (`/api/live`). */
@@ -55,6 +57,7 @@ export type LiveMessage =
   | { type: 'roles'; roles: Role[] }
   | { type: 'phases'; phases: PhaseView[] }
   | { type: 'control'; control: ControlState }
+  | { type: 'budget'; budget: BudgetStatus }
   /** La conversación de una sesión ha cambiado en el disco: hay que releerla. */
   | { type: 'conversation'; session: string };
 

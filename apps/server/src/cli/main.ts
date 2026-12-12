@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { loadOrCreateToken } from '../token.js';
+import { readClaudeSettings, writeClaudeSettings } from './settings-file.js';
 import { installSettings, uninstallSettings, type Settings } from './settings.js';
 
 /**
@@ -35,10 +35,7 @@ const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
 const path = values.settings
   ? resolve(process.env.INIT_CWD ?? process.cwd(), values.settings)
   : join(configDir, 'settings.json');
-const current: Settings = existsSync(path)
-  ? // Quita el BOM que añaden algunos editores de Windows (p. ej. el Bloc de notas).
-    (JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as Settings)
-  : {};
+const current: Settings = readClaudeSettings(path);
 
 let next: Settings;
 if (command === 'install') {
@@ -56,19 +53,13 @@ if (command === 'install') {
   next = uninstallSettings(current);
 }
 
-const output = `${JSON.stringify(next, null, 2)}\n`;
 if (values['dry-run']) {
-  console.log(output);
+  console.log(`${JSON.stringify(next, null, 2)}\n`);
   process.exit(0);
 }
 
-if (existsSync(path)) {
-  const backup = `${path}.bak-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-  copyFileSync(path, backup);
-  console.log(`Copia de seguridad: ${backup}`);
-}
-mkdirSync(dirname(path), { recursive: true });
-writeFileSync(path, output, { mode: 0o600 });
+const backup = writeClaudeSettings(path, next);
+if (backup) console.log(`Copia de seguridad: ${backup}`);
 console.log(
   command === 'install'
     ? `AI Office configurado en ${path}. Reinicia tus sesiones de Claude Code.`

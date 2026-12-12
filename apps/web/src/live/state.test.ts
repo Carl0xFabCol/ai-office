@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateSampleEvents, type Snapshot } from '@ai-office/shared';
+import { generateSampleEvents, NO_BUDGET, type Snapshot } from '@ai-office/shared';
 import { layoutAgents } from './layout.js';
 import {
   applyEvents,
@@ -104,6 +104,7 @@ describe('estado en vivo', () => {
       phases: [],
       tasks: [],
       control: { sessions: [], permissions: [] },
+      budget: NO_BUDGET,
     };
     const state = fromSnapshot(snapshot);
     expect(state.sessions['sample-session']!.tokensIn).toBe(7300);

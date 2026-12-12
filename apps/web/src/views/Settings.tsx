@@ -1,19 +1,32 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, MonitorPlay, Moon, Palette, Plug, Sun } from 'lucide-react';
+import { FolderOpen, MonitorPlay, Moon, Palette, Sun } from 'lucide-react';
+import type { BudgetStatus } from '@ai-office/shared';
 import type { Theme } from '../App.js';
 import type { HistoryClient } from '../live/history.js';
+import type { SettingsClient } from '../live/settings.js';
 import { ICON } from '../nav.js';
+import { BudgetPanel, DesktopPanel, ImportPanel, ServicePanel } from './SettingsPanels.js';
 
 interface Props {
   theme: Theme;
   onTheme: (theme: Theme) => void;
   demo: boolean;
   history: HistoryClient;
+  settings: SettingsClient;
+  budget: BudgetStatus;
 }
 
-export function Settings({ theme, onTheme, demo, history }: Props) {
+export function Settings({ theme, onTheme, demo, history, settings, budget }: Props) {
   return (
     <div className="settings">
+      <ServicePanel client={settings} />
+      <BudgetPanel
+        key={`${budget.limits.dailyUsd}-${budget.limits.sessionUsd}`}
+        client={settings}
+        status={budget}
+      />
+      <ImportPanel client={settings} />
+      <DesktopPanel />
       <ProjectsRoot history={history} />
       <section className="panel">
         <header className="panel-head">
@@ -35,18 +48,6 @@ export function Settings({ theme, onTheme, demo, history }: Props) {
             </button>
           ))}
         </div>
-      </section>
-      <section className="panel">
-        <header className="panel-head">
-          <Plug {...ICON} className="panel-icon" aria-hidden />
-          <h2>Conexión con Claude Code</h2>
-        </header>
-        <p>Instala los hooks y la telemetría en tu configuración de usuario de Claude Code:</p>
-        <pre>pnpm hooks:install</pre>
-        <p className="muted">
-          Para quitarlos: <code>pnpm hooks:uninstall</code>. Se guarda una copia de seguridad del
-          archivo antes de cada cambio.
-        </p>
       </section>
       <section className="panel">
         <header className="panel-head">

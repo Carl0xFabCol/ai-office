@@ -1534,3 +1534,14 @@ label.check {
 .new-session p {
   margin: 0;
 }
+
+/* Fase 4: avisos de presupuesto y ajustes */
+.pill-button {
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pill-button:hover {
+  filter: brightness(1.08);
+}

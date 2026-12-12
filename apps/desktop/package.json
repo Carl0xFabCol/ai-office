@@ -1,0 +1,16 @@
+{
+  "name": "@ai-office/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "App de escritorio de AI Office (Tauri 2): ventana, bandeja y servicio acompañante.",
+  "scripts": {
+    "prepare:resources": "node scripts/prepare-resources.mjs",
+    "dev": "tauri dev",
+    "bundle": "node scripts/prepare-resources.mjs && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

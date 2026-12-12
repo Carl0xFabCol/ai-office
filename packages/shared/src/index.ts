@@ -5,3 +5,5 @@ export * from './roles.js';
 export * from './pipeline.js';
 export * from './history.js';
 export * from './control.js';
+export * from './budget.js';
+export * from './settings.js';

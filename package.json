@@ -14,6 +14,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "desktop:dev": "pnpm --filter @ai-office/desktop dev",
+    "desktop:build": "pnpm --filter @ai-office/desktop bundle",
     "hooks:install": "pnpm --filter @ai-office/server run hooks install",
     "hooks:uninstall": "pnpm --filter @ai-office/server run hooks uninstall"
   },

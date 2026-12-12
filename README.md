@@ -3,7 +3,7 @@
 Panel en tiempo real para trabajar con agentes de IA: qué hace cada agente, qué rol tiene cada chat,
 en qué fase está el proyecto y cuánto consume cada uno. El MVP observa sesiones de Claude Code.
 
-> Estado: fase 2 (interfaz en vivo). Ver la hoja de ruta en `CLAUDE.md`.
+> Estado: fase 4 (app de escritorio). Ver la hoja de ruta en `CLAUDE.md`.
 
 ## Requisitos
 
@@ -17,14 +17,42 @@ pnpm install
 pnpm dev        # servicio en http://127.0.0.1:4100 e interfaz en http://127.0.0.1:5173
 ```
 
-| Comando          | Qué hace                                        |
-| ---------------- | ----------------------------------------------- |
-| `pnpm dev`       | Arranca servicio e interfaz con recarga en vivo |
-| `pnpm test`      | Tests con Vitest                                |
-| `pnpm lint`      | ESLint                                          |
-| `pnpm typecheck` | Comprobación de tipos en todos los paquetes     |
-| `pnpm format`    | Formatea con Prettier                           |
-| `pnpm build`     | Compila servicio e interfaz                     |
+| Comando              | Qué hace                                        |
+| -------------------- | ----------------------------------------------- |
+| `pnpm dev`           | Arranca servicio e interfaz con recarga en vivo |
+| `pnpm test`          | Tests con Vitest                                |
+| `pnpm lint`          | ESLint                                          |
+| `pnpm typecheck`     | Comprobación de tipos en todos los paquetes     |
+| `pnpm format`        | Formatea con Prettier                           |
+| `pnpm build`         | Compila servicio e interfaz                     |
+| `pnpm desktop:dev`   | Abre la app de escritorio en modo desarrollo    |
+| `pnpm desktop:build` | Genera el instalador de Windows (NSIS)          |
+
+## App de escritorio (Windows)
+
+La app (Tauri 2) muestra el mismo panel en su propia ventana. Al abrirla, si ya hay un AI Office
+escuchando en el puerto 4100 (por ejemplo tu `pnpm dev`) lo reutiliza; si no, arranca el servicio
+que lleva dentro y lo cierra al salir. Cerrar la ventana la deja en la bandeja del sistema
+recibiendo eventos; para salir del todo, usa **Salir** en el icono de la bandeja. Solo se abre
+una instancia.
+
+Para compilarla hacen falta, además de Node y pnpm: Rust (`rustup`, toolchain MSVC), las Build
+Tools de Visual Studio con C++ y WebView2 (viene con Windows 10/11).
+
+```bash
+pnpm desktop:build
+```
+
+El instalador queda en
+`apps/desktop/src-tauri/target/release/bundle/nsis/AI Office_0.1.0_x64-setup.exe`. Se instala
+para tu usuario, sin permisos de administrador. Lleva el servicio compilado, la interfaz y una
+copia del Node.js con el que se compiló (para que `better-sqlite3` siempre cuadre). No incluye
+Claude Code: para lanzar sesiones desde el panel usa el que tienes instalado
+(`~/.local/bin/claude.exe` o el del `PATH`).
+
+En **Ajustes** de la app puedes instalar o quitar los hooks de Claude Code, fijar límites de
+presupuesto, importar el historial y activar el arranque con Windows. El registro del servicio
+queda en `~/.ai-office/desktop-service.log`.
 
 ## Conectar Claude Code
 
@@ -40,8 +68,20 @@ antes con `pnpm hooks:install --dry-run`. Para deshacerlo: `pnpm hooks:uninstall
 Reinicia tus sesiones de Claude Code después de instalar y abre http://127.0.0.1:5173. Para ver
 la interfaz sin Claude Code, abre http://127.0.0.1:5173/?demo, que reproduce una sesión de ejemplo.
 
+También puedes instalar o quitar los hooks desde **Ajustes** (con copia de seguridad igual).
+
 Los datos se guardan en `~/.ai-office/` (token de acceso y base de datos SQLite). Si el servicio
 está apagado, Claude Code sigue funcionando con normalidad.
+
+### Presupuesto e historial
+
+- **Presupuesto:** en Ajustes fijas un límite diario y otro por sesión en USD. Al superarlos
+  aparece un aviso ámbar y, en la app de escritorio, una notificación del sistema (una vez por
+  límite). Solo avisa: nunca detiene a los agentes.
+- **Importar historial:** en Ajustes, _Importar sesiones pasadas_ lee los transcripts de
+  `~/.claude/projects/**/*.jsonl` y añade esas sesiones a Sesiones y Consumo. Solo guarda
+  resúmenes por reglas fijas y números (tokens; coste solo si Claude Code lo registró, si no 0).
+  Se puede repetir sin duplicar y salta las sesiones que ya llegaron por los hooks.
 
 ### API local
 
@@ -52,11 +92,16 @@ está apagado, Claude Code sigue funcionando con normalidad.
 | `GET /api/events`              | Últimos eventos (`?session=` y `?limit=`)  |
 | `GET /api/snapshot`            | Estado inicial de la interfaz              |
 | `GET /api/live` (WebSocket)    | Estado inicial y después cada evento nuevo |
+| `GET /api/settings`            | Puerto, carpetas, hooks y presupuesto      |
+| `PUT /api/settings/budget`     | Cambia los límites de presupuesto          |
+| `POST /api/settings/hooks`     | Instala o quita los hooks (con token)      |
+| `POST /api/history/import`     | Importa el historial (con token)           |
 
 ## Estructura
 
 ```
 apps/server      Servicio local (Fastify): recibe eventos, los guarda y los envía a la interfaz
 apps/web         Interfaz (React + Vite)
+apps/desktop     App de escritorio (Tauri 2): ventana, bandeja y servicio acompañante
 packages/shared  Formato de evento común y generador de eventos de ejemplo
 ```
