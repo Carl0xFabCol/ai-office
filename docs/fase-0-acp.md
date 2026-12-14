@@ -1,0 +1,50 @@
+# Fase 0 · Matriz de capacidades ACP
+
+Comprobado el 14 de diciembre de 2026 en Windows 10 con Node 26.5.1. Cada agente se instaló
+en una carpeta aislada y se sondeó con [`scripts/acp-probe.mjs`](../scripts/acp-probe.mjs),
+que negocia `initialize` (versión 1 del protocolo) sin credenciales ni coste.
+
+```powershell
+node scripts/acp-probe.mjs node <ruta>\@google/gemini-cli/bundle/gemini.js --acp
+```
+
+Con `ACP_PROMPT="..."` la sonda abre una sesión y envía un turno. Solo informa de tipos de
+evento, motivo de parada y consumo. Nunca imprime el texto de la respuesta.
+
+## Resultado del handshake
+
+| Capacidad                        | Gemini CLI 0.73.0 (`--acp` nativo)           | Claude · `claude-agent-acp` 0.117.1             | Codex · `codex-acp` 2.15.0       |
+| -------------------------------- | -------------------------------------------- | ----------------------------------------------- | -------------------------------- |
+| Arranque hasta `initialize`      | 4,6 s                                        | 3,1 s                                           | 3,3 s                            |
+| Cargar sesión anterior           | Sí                                           | Sí                                              | Sí                               |
+| Reanudar, bifurcar, listar       | No anunciado                                 | Sí                                              | Sí                               |
+| Cerrar o borrar sesión           | Cerrar                                       | Cerrar y borrar                                 | Cerrar y borrar                  |
+| Instrucciones de sistema propias | No anunciado                                 | Sí, sustitución completa                        | Sí                               |
+| Directorios adicionales          | No anunciado                                 | Sí                                              | Sí                               |
+| Entrada                          | Texto, imagen, audio, contexto embebido      | Texto, imagen, contexto embebido                | Texto, imagen, contexto embebido |
+| Servidores MCP del cliente       | HTTP y SSE                                   | HTTP, SSE y ACP                                 | HTTP y ACP (sin SSE)             |
+| Estado de cuenta y cuota         | No anunciado                                 | Sí                                              | Sí                               |
+| Métodos de autenticación         | Google, clave de Gemini, Vertex AI, pasarela | Ninguno: usa el inicio de sesión de Claude Code | Clave de API o ChatGPT           |
+
+## Consecuencias para la fase 1
+
+- **Los tres agentes son viables con ACP en Windows.** El contrato `AgentSession` puede apoyarse
+  en `session/new`, `session/prompt`, `session/update`, `session/request_permission` y
+  `session/cancel`. Reanudar y bifurcar serán capacidades opcionales: Gemini no las anuncia.
+- **MCP como bus.** Los tres aceptan servidores MCP por HTTP, así que el servidor MCP de AI Office
+  de la fase 3 debe ofrecerse por HTTP en `127.0.0.1`, no solo por SSE (Codex no lo admite).
+- **Claude con clave de API.** `claude-agent-acp` no ofrece métodos de autenticación y toma la
+  sesión de Claude Code instalada. Para cumplir la decisión aprobada, el adaptador debe lanzarlo
+  con `ANTHROPIC_API_KEY` en el entorno del proceso hijo y comprobar con el estado de cuenta que no
+  usa la suscripción.
+- **Gemini con clave.** Elegir `gemini-api-key` en `authenticate` y pasar la clave solo al proceso
+  de Gemini. Nunca `oauth-personal`.
+- **Codex.** Se puede seguir usando la cuenta de ChatGPT gestionada por el cliente oficial
+  (`chat-gpt`) o una clave (`api-key`). El App Server nativo queda como respaldo.
+
+## Pendiente de esta fase
+
+Los turnos reales necesitan las claves de Anthropic y de AI Studio y tienen coste. Cuando estén
+en Ajustes → Conexiones, repetir la sonda con `ACP_PROMPT` en cada agente y anotar aquí:
+eventos recibidos, consumo informado, cancelación a mitad de turno, peticiones de permiso y
+reanudación tras cerrar el proceso.
