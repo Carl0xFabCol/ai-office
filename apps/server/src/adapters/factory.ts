@@ -1,6 +1,13 @@
 import { execFile } from 'node:child_process';
 import { codex } from './codex.js';
-import { checkCommands, isApiEngine, type ApiEngine, type Step } from '@ai-office/shared';
+import { runAgent } from './acp.js';
+import {
+  checkCommands,
+  isAcpEngine,
+  isApiEngine,
+  type ApiEngine,
+  type Step,
+} from '@ai-office/shared';
 export type Keys = Partial<Record<ApiEngine, string>>;
 const endpoints: Record<ApiEngine, string> = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -86,6 +93,7 @@ export async function execute(job: Job): Promise<string> {
     );
   }
   if (s.engine === 'codex') return codex(signal, job);
+  if (isAcpEngine(s.engine)) return runAgent(signal, { ...job, engine: s.engine });
   if (!isApiEngine(s.engine)) throw new Error('Se requiere una respuesta manual');
   const key = keys[s.engine];
   if (!key) throw new Error('Conecta la API en Ajustes → Conexiones.');

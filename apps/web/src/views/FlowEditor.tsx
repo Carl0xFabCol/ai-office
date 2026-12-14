@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import {
   checkCommands,
   flowSchema,
+  canWrite,
   isApiEngine,
   repairFailure,
   levels,
@@ -253,12 +254,12 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
               </select>
             </label>
           </div>
-          {(current.engine === 'codex' || isApiEngine(current.engine)) && (
+          {(canWrite(current.engine) || isApiEngine(current.engine)) && (
             <label>
               Modelo
               <input
                 placeholder={
-                  current.engine === 'codex'
+                  canWrite(current.engine)
                     ? 'Predeterminado'
                     : current.engine === 'openrouter'
                       ? 'proveedor/modelo'
@@ -269,7 +270,7 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
               />
             </label>
           )}
-          {current.engine === 'codex' && (
+          {canWrite(current.engine) && (
             <label className="fx-check">
               <input
                 type="checkbox"

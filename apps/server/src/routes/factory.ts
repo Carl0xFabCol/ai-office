@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   createRun,
   apiEngines,
-  isApiEngine,
+  missingKey,
   engines,
   deliverySchema,
   storedDeliverySchema,
@@ -365,7 +365,7 @@ export function registerFactory(
       )
         break;
       if (s.engine !== 'check' && s.engine !== 'diff' && missingOutputs(run, s).length) continue;
-      if (isApiEngine(s.engine) && !keys[s.engine]) continue;
+      if (missingKey(s.engine, Object.keys(keys))) continue;
       a.count++;
       a.started = new Date().toISOString();
       launch(run, s, contextFor(run, s));
@@ -418,7 +418,7 @@ export function registerFactory(
         )
           return conflict('Revisa dependencias y concurrencia');
         const manual = s.engine === 'human' || s.engine === 'claude';
-        if (isApiEngine(s.engine) && !keys[s.engine])
+        if (missingKey(s.engine, Object.keys(keys)))
           return conflict('Conecta ' + engines[s.engine] + ' en Ajustes → Conexiones.');
         if ((op === 'reject' && !manual) || (!text.trim() && !['check', 'diff'].includes(s.engine)))
           return conflict('Falta el contenido del paso');

@@ -3,7 +3,9 @@ import { DeliveryArt } from './ProjectArt.js';
 import { ArrowRight, Plus, Play, Pause, Copy, Boxes, GitBranch } from 'lucide-react';
 import {
   contextFor,
+  isAcpEngine,
   isApiEngine,
+  missingKey,
   deliverySchema,
   engines,
   missingOutputs,
@@ -444,9 +446,7 @@ function Execution(props: ExecProps) {
               </strong>
               <small>
                 {n.instruction} · Entradas {n.needs.join(', ') || 'del proyecto'}
-                {isApiEngine(n.engine) &&
-                  !props.keys.includes(n.engine) &&
-                  ' · Falta la clave en Ajustes → Conexiones'}
+                {missingKey(n.engine, props.keys) && ' · Falta la clave en Ajustes → Conexiones'}
                 {n.repair && ' · Reenviar fallos a ' + n.repair + ' hasta agotar sus intentos'}
               </small>
             </div>
@@ -509,7 +509,7 @@ function Inspector({
   const [text, set] = useState('');
   const manual = ['human', 'claude'].includes(s.engine);
   const local = ['diff', 'check'].includes(s.engine);
-  const missingKey = isApiEngine(s.engine) && !keys.includes(s.engine);
+  const keyMissing = missingKey(s.engine, keys);
   const missing = local ? [] : missingOutputs(run, s);
   const ready = readiness(run, s) === 'ready';
   return (
@@ -583,6 +583,16 @@ function Inspector({
                     />
                   </label>
                 )}
+                {isAcpEngine(s.engine) && (
+                  <p>
+                    {keyMissing
+                      ? 'Añade la clave del proveedor en Ajustes → Conexiones.'
+                      : s.write
+                        ? 'Puede leer y editar archivos del proyecto. No ejecuta comandos.'
+                        : 'Solo lectura.'}{' '}
+                    {a.session ? 'Se intentará recuperar la sesión anterior.' : ''}
+                  </p>
+                )}
                 {s.engine === 'codex' && (
                   <p>
                     {s.write
@@ -593,14 +603,14 @@ function Inspector({
                 )}
                 {isApiEngine(s.engine) && (
                   <p>
-                    {missingKey
+                    {keyMissing
                       ? 'Añade la clave del proveedor en Ajustes → Conexiones.'
                       : 'Esta solicitud usa la clave de pago del proveedor.'}
                   </p>
                 )}
                 <div className="fx-bar">
                   <button
-                    disabled={busy || missingKey || (!local && !(manual ? text : prompt).trim())}
+                    disabled={busy || keyMissing || (!local && !(manual ? text : prompt).trim())}
                     className="fx-primary"
                     onClick={() => submit('start', s.id, manual ? text : prompt, session)}
                   >

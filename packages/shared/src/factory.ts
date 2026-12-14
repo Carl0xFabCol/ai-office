@@ -15,8 +15,30 @@ export function isApiEngine(engine: string): engine is ApiEngine {
   return apiEngines.some((candidate) => candidate === engine);
 }
 
+/** Agentes de programación con acceso a la carpeta, lanzados por el Agent Client Protocol. */
+export const acpEngines = ['claude-agent', 'gemini-cli'] as const;
+export type AcpEngine = (typeof acpEngines)[number];
+export function isAcpEngine(engine: string): engine is AcpEngine {
+  return acpEngines.some((candidate) => candidate === engine);
+}
+/** Ejecutores que pueden editar archivos del proyecto. */
+export function canWrite(engine: string) {
+  return engine === 'codex' || isAcpEngine(engine);
+}
+/** Claves válidas para cada ejecutor, por orden de preferencia. Codex usa su propia cuenta. */
+export function keysFor(engine: string): ApiEngine[] {
+  if (engine === 'claude-agent') return ['anthropic', 'openrouter'];
+  if (engine === 'gemini-cli') return ['gemini'];
+  return isApiEngine(engine) ? [engine] : [];
+}
+export function missingKey(engine: string, loaded: readonly string[]) {
+  const options = keysFor(engine);
+  return options.length > 0 && !options.some((k) => loaded.includes(k));
+}
 export const engines = {
   codex: 'Codex · ChatGPT',
+  'claude-agent': 'Claude · agente',
+  'gemini-cli': 'Gemini CLI · agente',
   claude: 'Claude Code · asistido',
   openai: 'OpenAI · API',
   anthropic: 'Anthropic · API',
@@ -58,7 +80,8 @@ const storedFlowSchema = z
     if (ids.size !== steps.length) issue('Hay identificadores duplicados');
     for (const s of steps) {
       if (s.needs.some((n) => !ids.has(n))) issue('Falta una dependencia de ' + s.label);
-      if (s.write && s.engine !== 'codex') issue('Solo Codex admite edición automática');
+      if (s.write && !canWrite(s.engine))
+        issue('Solo los agentes (Codex, Claude y Gemini CLI) admiten edición');
       if (isApiEngine(s.engine) && !s.model) issue('Indica el modelo de API en ' + s.label);
       if (s.engine === 'check' && !s.instruction.trim()) issue('Indica un comando de prueba');
       if (s.when === 'failure' && !s.needs.length) issue('Falta el paso que puede fallar');
@@ -67,9 +90,9 @@ const storedFlowSchema = z
         (s.engine !== 'check' ||
           s.when !== 'success' ||
           !s.needs.includes(s.repair) ||
-          !steps.some((n) => n.id === s.repair && n.write && n.engine === 'codex'))
+          !steps.some((n) => n.id === s.repair && n.write && canWrite(n.engine)))
       )
-        issue('La corrección requiere una prueba que dependa de un paso de escritura de Codex');
+        issue('La corrección requiere una prueba que dependa de un paso de escritura de un agente');
     }
     const ready = new Set<string>();
     for (let i = 0; i < steps.length; i++)

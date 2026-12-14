@@ -21,15 +21,26 @@ function count(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-/** Chat Completions, Images, Anthropic Messages y Codex App Server. */
+/** Chat Completions, Images, Anthropic Messages, Codex App Server y ACP. */
 export function normalizeUsage(raw: unknown): Usage | null {
   const u = fields(raw);
   const input = count(u.prompt_tokens ?? u.input_tokens ?? u.inputTokens);
   const output = count(u.completion_tokens ?? u.output_tokens ?? u.outputTokens);
   const details = fields(u.prompt_tokens_details ?? u.input_tokens_details);
-  const read = count(u.cache_read_input_tokens ?? u.cachedInputTokens ?? details.cached_tokens);
-  const write = count(u.cache_creation_input_tokens ?? details.cache_write_tokens);
-  const cost = u.cost ?? u.cost_usd;
+  const read = count(
+    u.cache_read_input_tokens ?? u.cachedInputTokens ?? u.cachedReadTokens ?? details.cached_tokens,
+  );
+  const write = count(
+    u.cache_creation_input_tokens ?? u.cachedWriteTokens ?? details.cache_write_tokens,
+  );
+  // ACP informa el coste como { amount, currency }.
+  const acpCost = fields(u.cost);
+  const cost =
+    acpCost.currency === 'USD'
+      ? acpCost.amount
+      : typeof u.cost === 'object'
+        ? undefined
+        : (u.cost ?? u.cost_usd);
   const usd = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
   if ([input, output, read, write, usd].every((v) => v === undefined)) return null;
   // La caché y el razonamiento ya están incluidos en los totales de OpenAI y Codex.

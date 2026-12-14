@@ -18,6 +18,8 @@ const providers = new Map([
   ['openrouter', 'OpenRouter'],
   ['groq', 'Groq'],
   ['codex', 'Codex · ChatGPT'],
+  ['claude-agent', 'Claude · agente'],
+  ['gemini-cli', 'Gemini CLI'],
 ]);
 
 export const providerLabel = (id: string) => providers.get(id) ?? id;
