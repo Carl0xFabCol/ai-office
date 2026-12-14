@@ -8,6 +8,7 @@ import './factory.css';
 
 export function Connections({ demo }: { demo: boolean }) {
   const [keys, setKeys] = useState<string[]>([]);
+  const [stored, setStored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
@@ -16,8 +17,12 @@ export function Connections({ demo }: { demo: boolean }) {
   useEffect(() => {
     if (demo) return;
     let active = true;
-    request<{ keys: string[] }>('/key').then(
-      (data) => active && setKeys(data.keys),
+    request<{ keys: string[]; stored: boolean }>('/key').then(
+      (data) => {
+        if (!active) return;
+        setKeys(data.keys);
+        setStored(data.stored);
+      },
       () => active && setError('No se pudieron consultar las conexiones.'),
     );
     return () => {
@@ -29,8 +34,9 @@ export function Connections({ demo }: { demo: boolean }) {
     setBusy(true);
     setError('');
     try {
-      const data = await request<{ keys: string[] }>('/key', { engine, key });
+      const data = await request<{ keys: string[]; stored: boolean }>('/key', { engine, key });
       setKeys(data.keys);
+      setStored(data.stored);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -89,8 +95,10 @@ export function Connections({ demo }: { demo: boolean }) {
         </div>
         <h3>Proveedores de API</h3>
         <p className="muted">
-          Las claves se guardan en memoria hasta desconectarlas o cerrar el servicio. Se validan al
-          usar el modelo. Las solicitudes de texto e imagen pueden generar cargos.
+          {stored
+            ? 'Las claves se guardan en el llavero del sistema (Administrador de credenciales de Windows) y se recuperan al reiniciar.'
+            : 'Las claves se guardan en memoria hasta desconectarlas o cerrar el servicio.'}{' '}
+          Se validan al usar el modelo. Las solicitudes de texto e imagen pueden generar cargos.
         </p>
         {error && <p role="alert">{error}</p>}
         <div className="fx-fields">

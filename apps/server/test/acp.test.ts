@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { flowSchema, missingKey, step } from '@ai-office/shared';
@@ -68,6 +71,10 @@ describe('Agentes ACP', () => {
   it('pasa a cada agente solo la clave de su proveedor', () => {
     const before = { ...process.env };
     process.env.OTRA_API_KEY = 'secreta';
+    const home = mkdtempSync(join(tmpdir(), 'ai-office-agente-'));
+    process.env.AI_OFFICE_HOME = home;
+    process.env.CLAUDE_CONFIG_DIR = 'C:/usuario/.claude';
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:4100';
     process.env.ANTHROPIC_API_KEY = 'heredada';
     try {
       const s = step('a', 'Agente', 'claude-agent');
@@ -82,6 +89,8 @@ describe('Agentes ACP', () => {
         ANTHROPIC_API_KEY: '',
       });
       expect(viaOpenRouter.env.OTRA_API_KEY).toBeUndefined();
+      expect(viaOpenRouter.env.CLAUDE_CONFIG_DIR).toBe(join(home, 'agents', 'claude'));
+      expect(viaOpenRouter.env.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
       const direct = agentLaunch({
         engine: 'claude-agent',
         step: { ...s, model: 'claude-sonnet-5-5' },
@@ -105,6 +114,7 @@ describe('Agentes ACP', () => {
       expect(() => agentLaunch({ engine: 'gemini-cli', step: s, keys: {} })).toThrow('Gemini');
     } finally {
       process.env = before;
+      rmSync(home, { recursive: true, force: true });
     }
   });
   it('admite escritura en los agentes y exige su clave', () => {

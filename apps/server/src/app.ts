@@ -31,6 +31,7 @@ import {
   type HistoryDeps,
 } from './routes/history.js';
 import { registerFactory } from './routes/factory.js';
+import { memoryStore, type SecretStore } from './secrets.js';
 import { executorTelemetry } from './adapters/telemetry.js';
 import { registerOfficeRoutes } from './routes/office.js';
 import { sessionContext } from './session-context.js';
@@ -69,6 +70,8 @@ export interface BuildOptions {
   webDir?: string | null;
   /** Ejecutable de Claude Code para lanzar sesiones (por defecto, el del SDK). */
   claudePath?: string | undefined;
+  /** Dónde se guardan las claves de API; por defecto, solo en memoria. */
+  secrets?: SecretStore;
 }
 
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -287,6 +290,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     requireToken,
     () => getPreferences(historyDeps).projectsRoot,
     telemetry.start,
+    options.secrets ?? memoryStore(),
   );
   registerControlRoutes(app, { control, token, history: () => historyOptions(historyDeps) });
   registerSettingsRoutes(app, {

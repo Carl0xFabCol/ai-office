@@ -5,6 +5,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDb } from './db/client.js';
 import { findWebDir } from './static.js';
+import { keyringStore, memoryStore } from './secrets.js';
 import { loadOrCreateToken } from './token.js';
 
 const config = loadConfig();
@@ -21,6 +22,8 @@ const app = buildApp({
   home: config.home,
   dbPath: config.dbPath,
   claudePath: resolveClaudeExecutable(config.claudePath),
+  // AI_OFFICE_KEYRING=off mantiene las claves solo en memoria.
+  secrets: process.env.AI_OFFICE_KEYRING === 'off' ? memoryStore() : keyringStore(),
   // En desarrollo (src/) o compilado (dist/) la interfaz está en apps/web/dist.
   webDir: findWebDir([
     config.webDir,
