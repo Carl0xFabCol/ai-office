@@ -68,7 +68,9 @@ export function storeEvents(db: Db, input: AgentEvent[]): number {
           set: {
             lastEventAt: sql`max(${sessions.lastEventAt}, ${e.ts})`,
             ...(knownProject ? { project: e.project } : {}),
-            ...(e.kind === 'session.started' && e.model ? { model: e.model } : {}),
+            ...((e.kind === 'session.started' || e.source === 'executor') && e.model
+              ? { model: e.model }
+              : {}),
             ...(e.kind === 'session.started' ? { endedAt: null } : {}),
             ...(e.kind === 'session.ended' ? { endedAt: e.ts } : {}),
           },

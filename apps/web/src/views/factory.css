@@ -104,6 +104,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
   gap: 14px;
 }
+.connections .fx-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
 .fx .fx-box,
 .fx .fx-card {
   background: var(--panel);
@@ -119,6 +122,23 @@
 .fx-card div {
   flex: 1;
   min-width: 180px;
+}
+.fx-progress {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+}
+.fx-run-status {
+  min-width: 6.5em;
+  text-align: right;
+}
+.fx .fx-bar input[type='search'] {
+  flex: 1 1 180px;
+  max-width: 320px;
+}
+.fx .fx-bar select {
+  max-width: min(100%, 320px);
+  text-overflow: ellipsis;
 }
 .fx progress,
 .fx input[type='checkbox'] {

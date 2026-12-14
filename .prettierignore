@@ -1,4 +1,5 @@
 pnpm-lock.yaml
+.pnpm-store
 dist
 coverage
 apps/desktop/src-tauri/target

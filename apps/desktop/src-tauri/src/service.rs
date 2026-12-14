@@ -78,8 +78,14 @@ fn http_get(port: u16, path: &str) -> Option<(u16, String)> {
     Some((status, body))
 }
 
-fn is_ai_office(port: u16) -> bool {
-    matches!(http_get(port, "/health"), Some((200, body)) if body.contains("\"status\":\"ok\""))
+fn compatible_service(port: u16) -> bool {
+    let Some((200, body)) = http_get(port, "/health") else {
+        return false;
+    };
+    let Ok(health) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return false;
+    };
+    health["status"] == "ok" && health["version"] == env!("CARGO_PKG_VERSION")
 }
 
 fn port_in_use(port: u16) -> bool {
@@ -155,10 +161,10 @@ pub fn ensure_running(config: &ServiceConfig) -> Result<(Option<Service>, String
     let port = config.port;
     let mut service = None;
 
-    if !is_ai_office(port) {
+    if !compatible_service(port) {
         if port_in_use(port) {
             return Err(format!(
-                "El puerto {port} lo está usando otro programa. Ciérralo o arranca AI Office con \
+                "El puerto {port} lo usa otra versión de AI Office u otro programa. Ciérralo o arranca AI Office con \
                  otro puerto (variable AI_OFFICE_PORT)."
             ));
         }
@@ -176,7 +182,7 @@ pub fn ensure_running(config: &ServiceConfig) -> Result<(Option<Service>, String
 
         let deadline = Instant::now() + START_TIMEOUT;
         loop {
-            if is_ai_office(port) {
+            if compatible_service(port) {
                 break;
             }
             if let Ok(Some(status)) = started.child.try_wait() {

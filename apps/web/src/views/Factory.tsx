@@ -1,39 +1,29 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, Plus, Play, Pause, Copy, Plug, Boxes, GitBranch } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { DeliveryArt } from './ProjectArt.js';
+import { ArrowRight, Plus, Play, Pause, Copy, Boxes, GitBranch } from 'lucide-react';
 import {
   contextFor,
+  isApiEngine,
   deliverySchema,
   engines,
+  missingOutputs,
   readiness,
   runLabel,
+  summarizeRun,
   templates,
   type Delivery,
   type Run,
   type Step,
 } from '@ai-office/shared';
-import { token } from '../live/control.js';
+import { filterRuns, request, statusLabels, type Office } from '../live/factory.js';
+import { usePolling } from '../live/usePolling.js';
 import { serverHistory } from '../live/history.js';
 import type { HistorySession } from '@ai-office/shared';
-import { FlowEditor, Graph, statusLabels } from './FlowEditor.js';
 import './factory.css';
 
-interface Office {
-  root: string;
-  keys: string[];
-  runs: Run[];
-}
-async function request<T>(route = '', data?: object): Promise<T> {
-  const res = await fetch('/api/factory' + route, {
-    headers: {
-      authorization: 'Bearer ' + (await token()),
-      ...(data ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
-  });
-  const result = await res.json();
-  if (!res.ok) throw new Error(result.error || 'No se pudo completar la acción');
-  return result as T;
-}
+const FlowEditor = lazy(() => import('./FlowEditor.js').then((m) => ({ default: m.FlowEditor })));
+const Graph = lazy(() => import('./FlowEditor.js').then((m) => ({ default: m.Graph })));
+
 const blank = (): Delivery => ({
   goal: '',
   criteria: '',
@@ -42,36 +32,40 @@ const blank = (): Delivery => ({
 });
 type Props = { demo: boolean; projects: string[]; openClaude: (path: string) => void };
 export function Factory({ demo, projects, openClaude }: Props) {
-  const [office, setOffice] = useState<Office>({ root: '', runs: [], keys: [] });
-  const [page, show] = useState(demo ? 'new' : sessionStorage.getItem('factory.page') || 'home');
+  const [page, show] = useState(() => {
+    if (demo) return 'new';
+    const saved = sessionStorage.getItem('factory.page');
+    return saved && /^[a-f0-9-]{36}$/.test(saved) ? saved : 'home';
+  });
+  const [hasDraft, setHasDraft] = useState(demo);
   const [draft, set] = useState(blank);
+  const [art, setArt] = useState(false);
   const [mode, choose] = useState('create');
   const [url, setUrl] = useState('');
   const [error, warn] = useState('');
   const [busy, wait] = useState(false);
   const [filter, filterBy] = useState('');
-  const [tick, refresh] = useState(0);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const detail = page !== 'new' && page !== 'home' ? page : '';
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      request<Office>(
+        '?view=summary' + (detail ? '&run=' + encodeURIComponent(detail) : ''),
+        undefined,
+        signal,
+      ),
+    [detail],
+  );
+  const feed = usePolling(
+    demo ? null : load,
+    3000,
+    'No se pudo actualizar la factoría. Comprueba el servicio local.',
+  );
+  const office: Office = feed.data ?? { root: '', keys: [], runs: [], selected: null };
   useEffect(() => {
-    if (demo) return;
-    sessionStorage.setItem('factory.page', page);
-    let disposed = false;
-    let timer: number;
-    async function load() {
-      try {
-        const data = await request<Office>();
-        if (!disposed) setOffice(data);
-      } catch {
-        if (!disposed) warn('No se pudo actualizar la factoría. Comprueba el servicio local.');
-      } finally {
-        if (!disposed) timer = window.setTimeout(load, 3000);
-      }
-    }
-    void load();
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-    };
-  }, [demo, tick, page]);
+    if (!demo) sessionStorage.setItem('factory.page', detail);
+  }, [demo, detail]);
   function go(next: string) {
     show(next);
     warn('');
@@ -82,47 +76,80 @@ export function Factory({ demo, projects, openClaude }: Props) {
     warn('');
     try {
       const result = await request<Run>(route, body);
-      if (result.id) {
-        setOffice((o) => ({ ...o, runs: [result, ...o.runs.filter((r) => r.id !== result.id)] }));
-        go(result.id);
+      if (route === '/create') {
+        setHasDraft(false);
+        set(blank());
+        setUrl('');
       }
-      refresh((t) => t + 1);
+      feed.update({
+        ...office,
+        selected: result,
+        runs: [summarizeRun(result), ...office.runs.filter((r) => r.id !== result.id)],
+      });
+      go(result.id);
     } catch (e) {
       warn((e as Error).message);
+      feed.refresh();
     } finally {
       wait(false);
     }
   }
-  const run = office.runs.find((r) => r.id === page);
+  const run = office.selected?.id === page ? office.selected : null;
   const paths = [...new Set([...office.runs.map((r) => r.project), ...projects])];
   function start(input = blank()) {
+    if (hasDraft && !confirm('¿Descartar el borrador actual y empezar otra entrega?')) return;
+    setHasDraft(true);
+    setArt(false);
     set(input);
     choose(input.project ? 'open' : 'create');
     setUrl('');
     go('new');
   }
-  const list = office.runs.filter((r) => !filter || r.project === filter);
+  const list = filterRuns(office.runs, filter, search, status);
+  const statuses = [...new Set(office.runs.map((r) => r.status))];
+  if (status && !statuses.includes(status)) statuses.push(status);
+  const valid = page === 'new' && deliverySchema.safeParse(draft).success;
   return (
     <section className="fx">
       <div className="fx-bar fx-nav">
-        <button aria-pressed={page === 'home'} onClick={() => go('home')}>
+        <button disabled={busy} aria-pressed={page === 'home'} onClick={() => go('home')}>
           <Boxes size={16} />
           Entregas
         </button>
-        <button aria-pressed={page === 'keys'} onClick={() => go('keys')}>
-          <Plug size={16} />
-          Conexiones
-        </button>
         <span className="spacer" />
-        <button className="fx-primary" onClick={() => (page === 'new' ? go('new') : start())}>
-          <Plus size={16} />
-          Nueva entrega
-        </button>
+        {hasDraft && page !== 'new' && (
+          <button disabled={busy} onClick={() => go('new')}>
+            Continuar borrador
+          </button>
+        )}
+        {page === 'new' ? (
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (!confirm('¿Descartar este borrador?')) return;
+              setHasDraft(false);
+              set(blank());
+              setUrl('');
+              go('home');
+            }}
+          >
+            Descartar borrador
+          </button>
+        ) : (
+          <button disabled={busy} className="fx-primary" onClick={() => start()}>
+            <Plus size={16} />
+            Nueva entrega
+          </button>
+        )}
       </div>
+      {feed.error && (
+        <div role="alert" className="fx-bar">
+          {feed.error}
+          <button onClick={feed.refresh}>Reintentar</button>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
-      {page === 'keys' ? (
-        <Connections office={office} act={act} demo={demo} />
-      ) : page === 'new' ? (
+      {page === 'new' ? (
         <>
           <div className="fx-box">
             <div className="fx-bar">
@@ -179,18 +206,44 @@ export function Factory({ demo, projects, openClaude }: Props) {
               </label>
             </div>
           </div>
-          <FlowEditor flow={draft.flow} set={(flow) => set({ ...draft, flow })} />
+          <Suspense fallback={<p role="status">Cargando diseñador…</p>}>
+            <FlowEditor flow={draft.flow} set={(flow) => set({ ...draft, flow })} />
+          </Suspense>
+          <label className="fx-check">
+            <input
+              type="checkbox"
+              checked={art}
+              disabled={demo || !office.imageTarget}
+              onChange={(e) => setArt(e.target.checked)}
+            />
+            Generar imagen de progreso en Proyectos
+            {!demo && !office.imageTarget && ' · Conecta un proveedor de imágenes en Ajustes'}
+          </label>
+          {art && (
+            <small>
+              Se enviarán el nombre de la carpeta, el objetivo y los títulos de los pasos a{' '}
+              {office.imageTarget}. Puede generar cargos y sustituirá la imagen activa del proyecto.
+            </small>
+          )}
           <div className="fx-bar">
             <small>
               {demo
                 ? 'Demostración · Solo simulación'
-                : 'Se guarda la definición localmente. Podrás avanzar paso a paso o autorizar una ejecución automática.'}
+                : !draft.project.trim() || !draft.goal.trim()
+                  ? 'Indica la ruta del proyecto y el objetivo para crear la entrega.'
+                  : 'El borrador se conserva al cambiar de sección hasta que cierres o recargues la ventana.'}
             </small>
             <span className="spacer" />
             <button
               className="fx-primary"
-              disabled={busy || demo || !deliverySchema.safeParse(draft).success}
-              onClick={() => void act('/create', { mode, url, input: draft })}
+              disabled={
+                busy ||
+                demo ||
+                !valid ||
+                (mode === 'clone' && !url.trim()) ||
+                (art && !office.imageTarget)
+              }
+              onClick={() => void act('/create', { mode, url, input: draft, art })}
             >
               Crear entrega <ArrowRight size={16} />
             </button>
@@ -200,6 +253,7 @@ export function Factory({ demo, projects, openClaude }: Props) {
         <Execution
           key={run.id}
           run={run}
+          keys={office.keys}
           duplicate={() =>
             start({ goal: run.goal, criteria: run.criteria, flow: run.flow, project: run.project })
           }
@@ -209,10 +263,36 @@ export function Factory({ demo, projects, openClaude }: Props) {
           }
           openClaude={() => openClaude(run.project)}
         />
+      ) : !demo && !feed.data ? (
+        !feed.error && <p role="status">Cargando entregas…</p>
+      ) : detail && office.runs.some((item) => item.id === detail) ? (
+        <p role="status">Cargando entrega…</p>
       ) : (
         <>
+          {detail && <p role="alert">La entrega solicitada ya no está disponible.</p>}
           <div className="fx-bar">
             <h2>Trabajo por proyecto</h2>
+            {(office.runs.length > 0 || search || status) && (
+              <>
+                <input
+                  type="search"
+                  placeholder="Buscar entrega…"
+                  aria-label="Buscar por objetivo, proyecto, flujo o identificador"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <select
+                  aria-label="Filtrar por estado"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="">Todos los estados</option>
+                  {statuses.map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              </>
+            )}
             <select
               aria-label="Filtrar proyectos"
               value={filter}
@@ -224,7 +304,27 @@ export function Factory({ demo, projects, openClaude }: Props) {
               ))}
             </select>
           </div>
-          {!list.length ? (
+          {!list.length && (search || status || filter) ? (
+            <div className="fx-box">
+              <p role="status">No hay entregas que coincidan con los filtros.</p>
+              <div className="fx-bar">
+                <button
+                  onClick={() => {
+                    filterBy('');
+                    setStatus('');
+                    setSearch('');
+                  }}
+                >
+                  Limpiar filtros
+                </button>
+                {filter && (
+                  <button onClick={() => start({ ...blank(), project: filter })}>
+                    Crear en este proyecto
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : !list.length ? (
             <div className="fx-box fx-empty">
               <GitBranch size={36} />
               <h1>De la idea al código</h1>
@@ -256,14 +356,16 @@ export function Factory({ demo, projects, openClaude }: Props) {
                 <div>
                   <strong>{r.goal}</strong>
                   <small>
-                    {r.project} · {r.flow.name} · {new Date(r.created).toLocaleString('es')}
+                    {r.project} · {r.flowName} · {new Date(r.created).toLocaleString('es')}
                   </small>
                 </div>
-                <progress
-                  max={r.flow.steps.length}
-                  value={Object.values(r.states).filter((a) => a.status === 'done').length}
-                />
-                <span>{runLabel(r)}</span>
+                <span className="fx-progress">
+                  <progress max={r.total || 1} value={r.done} aria-label="Pasos completados" />
+                  <small>
+                    {r.done} de {r.total} {r.total === 1 ? 'paso' : 'pasos'}
+                  </small>
+                </span>
+                <span className="fx-run-status">{r.status}</span>
                 <ArrowRight size={16} />
               </button>
             ))
@@ -274,99 +376,9 @@ export function Factory({ demo, projects, openClaude }: Props) {
   );
 }
 
-function Connections({
-  office,
-  act,
-  demo,
-}: {
-  office: Office;
-  act: (route: string, data: object) => Promise<void>;
-  demo: boolean;
-}) {
-  const [msg, set] = useState('');
-  async function connect(login: boolean) {
-    set('Conectando…');
-    try {
-      const { result } = await request<{ result: string }>('/codex', { login });
-      set(result);
-    } catch (e) {
-      set((e as Error).message);
-    }
-  }
-  return (
-    <>
-      <div className="fx-box">
-        <h2>Codex · Cuenta de ChatGPT</h2>
-        <p>
-          Usa el cliente Codex instalado. Los turnos con escritura pueden modificar el proyecto.
-        </p>
-        <div className="fx-bar">
-          <button disabled={demo} onClick={() => void connect(false)}>
-            Comprobar sesión
-          </button>
-          <button disabled={demo} onClick={() => void connect(true)}>
-            Conectar ChatGPT
-          </button>
-        </div>
-        {msg.startsWith('https://') ? (
-          <>
-            <p>Abre esta dirección en tu navegador y después comprueba la sesión.</p>
-            <input readOnly value={msg} onFocus={(e) => e.target.select()} />
-          </>
-        ) : (
-          msg
-        )}
-      </div>
-      <div className="fx-box">
-        <h2>Claude Code · Cuenta personal</h2>
-        <p>
-          Inicia sesión en Claude Code. En cada paso asistido puedes copiar el contexto y traer la
-          respuesta desde tu conversación de Proyectos.
-        </p>
-      </div>
-      <h2>Proveedores de texto · Facturación por API</h2>
-      <p>
-        Las claves se mantienen en memoria hasta desconectarlas o cerrar el servicio. Solo se envía
-        el texto revisado. La clave se valida al ejecutar.
-      </p>
-      {(['openai', 'anthropic'] as const).map((engine) => (
-        <form
-          className="fx-box"
-          key={engine}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            void act('/key', { engine, key: new FormData(form).get('key') });
-            form.reset();
-          }}
-        >
-          <label>
-            {engines[engine]} · {office.keys.includes(engine) ? 'Clave cargada' : 'Sin clave'}
-            <input
-              required
-              type="password"
-              autoComplete="off"
-              name="key"
-              placeholder="Clave de API"
-            />
-          </label>
-          <div className="fx-bar">
-            <button disabled={demo}>Usar clave</button>
-            <button
-              type="button"
-              disabled={demo}
-              onClick={() => void act('/key', { engine, key: '' })}
-            >
-              Desconectar
-            </button>
-          </div>
-        </form>
-      ))}
-    </>
-  );
-}
 type ExecProps = {
   run: Run;
+  keys: string[];
   busy: boolean;
   duplicate: () => void;
   openClaude: () => void;
@@ -415,6 +427,7 @@ function Execution(props: ExecProps) {
           </>
         )}
       </div>
+      <DeliveryArt project={run.project} id={run.id} />
       {consent && !run.cancelled && !run.paused && (
         <div className="fx-box">
           <h2>Autorizar esta ejecución</h2>
@@ -431,6 +444,9 @@ function Execution(props: ExecProps) {
               </strong>
               <small>
                 {n.instruction} · Entradas {n.needs.join(', ') || 'del proyecto'}
+                {isApiEngine(n.engine) &&
+                  !props.keys.includes(n.engine) &&
+                  ' · Falta la clave en Ajustes → Conexiones'}
                 {n.repair && ' · Reenviar fallos a ' + n.repair + ' hasta agotar sus intentos'}
               </small>
             </div>
@@ -451,7 +467,9 @@ function Execution(props: ExecProps) {
       </small>
       {run.paused && <p>Los pasos iniciados pueden seguir en curso.</p>}
       {run.origin && <GitReview key={run.revision} run={run} />}
-      <Graph flow={run.flow} selected={s.id} select={pick} run={run} />
+      <Suspense fallback={<p role="status">Cargando flujo…</p>}>
+        <Graph flow={run.flow} selected={s.id} select={pick} run={run} />
+      </Suspense>
       <div className="fx-split">
         <aside>
           {run.flow.steps.map((n) => (
@@ -462,21 +480,37 @@ function Execution(props: ExecProps) {
           ))}
         </aside>
         <Inspector
-          key={s.id + run.states[s.id]!.status + run.states[s.id]!.count}
+          key={JSON.stringify([
+            s.id,
+            run.states[s.id]!.status,
+            run.states[s.id]!.count,
+            readiness(run, s),
+          ])}
           {...props}
           s={s}
+          select={pick}
         />
       </div>
     </>
   );
 }
-function Inspector({ run, s, submit, busy, openClaude }: ExecProps & { s: Step }) {
+function Inspector({
+  run,
+  s,
+  submit,
+  busy,
+  openClaude,
+  keys,
+  select,
+}: ExecProps & { s: Step; select: (id: string) => void }) {
   const [session, link] = useState<string>();
   const a = run.states[s.id]!;
   const [prompt, edit] = useState(() => contextFor(run, s));
   const [text, set] = useState('');
   const manual = ['human', 'claude'].includes(s.engine);
   const local = ['diff', 'check'].includes(s.engine);
+  const missingKey = isApiEngine(s.engine) && !keys.includes(s.engine);
+  const missing = local ? [] : missingOutputs(run, s);
   const ready = readiness(run, s) === 'ready';
   return (
     <div className="fx-box">
@@ -495,6 +529,21 @@ function Inspector({ run, s, submit, busy, openClaude }: ExecProps & { s: Step }
               <p>Esperando dependencias.</p>
             ) : (
               <>
+                {missing.length > 0 && (
+                  <div className="fx-box">
+                    <p>
+                      Faltan resultados tras el reinicio. Repón los que necesites antes de
+                      continuar.
+                    </p>
+                    <div className="fx-bar">
+                      {missing.map((id) => (
+                        <button key={id} onClick={() => select(id)}>
+                          Reponer · {run.flow.steps.find((n) => n.id === id)?.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {local ? (
                   <p>
                     {s.engine === 'check'
@@ -542,12 +591,16 @@ function Inspector({ run, s, submit, busy, openClaude }: ExecProps & { s: Step }
                     {a.session ? 'Se reanudará el hilo anterior.' : ''}
                   </p>
                 )}
-                {['openai', 'anthropic'].includes(s.engine) && (
-                  <p>Esta solicitud usa la clave de pago del proveedor.</p>
+                {isApiEngine(s.engine) && (
+                  <p>
+                    {missingKey
+                      ? 'Añade la clave del proveedor en Ajustes → Conexiones.'
+                      : 'Esta solicitud usa la clave de pago del proveedor.'}
+                  </p>
                 )}
                 <div className="fx-bar">
                   <button
-                    disabled={busy || (!local && !(manual ? text : prompt).trim())}
+                    disabled={busy || missingKey || (!local && !(manual ? text : prompt).trim())}
                     className="fx-primary"
                     onClick={() => submit('start', s.id, manual ? text : prompt, session)}
                   >
@@ -567,13 +620,13 @@ function Inspector({ run, s, submit, busy, openClaude }: ExecProps & { s: Step }
           {a.status === 'unknown' && (
             <p>Comprueba el estado del proyecto y del proceso externo antes de repetir.</p>
           )}
-          {a.status === 'done' && a.output === undefined && (
+          {(a.status === 'done' || a.status === 'failed') && a.output === undefined && (
             <>
               <label>
                 Resultado no conservado tras el reinicio
                 <textarea value={text} onChange={(e) => set(e.target.value)} />
               </label>
-              <button disabled={!text.trim()} onClick={() => submit('restore', s.id, text)}>
+              <button disabled={busy || !text.trim()} onClick={() => submit('restore', s.id, text)}>
                 Reponer resultado
               </button>
             </>

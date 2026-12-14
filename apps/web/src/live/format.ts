@@ -11,6 +11,16 @@ const usdFormat = new Intl.NumberFormat('es-ES', {
 export const formatTokens = (n: number) => numberFormat.format(Math.round(n));
 export const formatUsd = (n: number) => usdFormat.format(n);
 
+const providers = new Map([
+  ['anthropic', 'Anthropic'],
+  ['openai', 'OpenAI'],
+  ['openrouter', 'OpenRouter'],
+  ['groq', 'Groq'],
+  ['codex', 'Codex · ChatGPT'],
+]);
+
+export const providerLabel = (id: string) => providers.get(id) ?? id;
+
 export function agentLabel(agent: { id: string; type: string | null }): string {
   if (agent.id === MAIN_AGENT_ID) return agent.type ?? 'Agente principal';
   return agent.type ?? 'Subagente';

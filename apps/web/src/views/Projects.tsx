@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { usePolling } from '../live/usePolling.js';
 import {
   ChevronRight,
   FolderGit2,
@@ -18,8 +19,10 @@ import { OpenPill } from '../components/OpenPill.js';
 import { formatTokens, formatUsd, projectName, timeAgo } from '../live/format.js';
 import type { HistoryClient } from '../live/history.js';
 import { ICON } from '../nav.js';
+import { ArtPanel, useArt } from './ProjectArt.js';
 
 interface Props {
+  demo: boolean;
   history: HistoryClient;
   control: ControlClient;
   controlState: ControlState;
@@ -35,29 +38,6 @@ interface Props {
 
 /** Cada cuánto se releen proyectos y sesiones para ver qué está abierto. */
 const REFRESH_MS = 10_000;
-
-/** Pide datos al montar y cada `REFRESH_MS`. Cada lista se monta con su propia `key`. */
-function usePolled<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const refresh = useCallback(
-    () =>
-      load().then(
-        (value) => {
-          setData(value);
-          setError(null);
-        },
-        (e: Error) => setError(e.message),
-      ),
-    [load],
-  );
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
-  return { data, error, refresh };
-}
 
 export function Projects(props: Props) {
   const { project, sessionId, onProject, onSession } = props;
@@ -106,14 +86,32 @@ export function Projects(props: Props) {
   );
 }
 
-function ProjectList({ history, onProject, onOpenSettings, now }: Props) {
+function ProjectList({ history, onProject, onOpenSettings, now, demo }: Props) {
+  const dashboard = useArt(demo);
   const load = useCallback(
     () => Promise.all([history.projects(), history.preferences()]),
     [history],
   );
-  const { data, error, refresh } = usePolled(load);
+  const { data, error, refresh } = usePolling(load, REFRESH_MS);
   const [filter, setFilter] = useState('');
-  const [projects, preferences] = data ?? [[], null];
+  const [known, preferences] = data ?? [[], null];
+  const projects = [...known];
+  for (const { project: path } of [
+    ...(dashboard.data?.plans ?? []),
+    ...(dashboard.data?.images ?? []),
+  ]) {
+    if (!projects.some((p) => p.path === path))
+      projects.push({
+        path,
+        name: projectName(path),
+        sessions: 0,
+        open: 0,
+        lastActivity: null,
+        inRoot: false,
+        exists: true,
+        git: false,
+      });
+  }
   const needle = filter.trim().toLowerCase();
   const shown = needle ? projects.filter((p) => p.path.toLowerCase().includes(needle)) : projects;
   return (
@@ -144,7 +142,7 @@ function ProjectList({ history, onProject, onOpenSettings, now }: Props) {
       </header>
       {preferences && (
         <p className="muted small">
-          Carpetas con sesiones de Claude Code y subcarpetas de{' '}
+          Proyectos con entregas, fases o tareas, sesiones de Claude Code y subcarpetas de{' '}
           <span className="mono">{preferences.projectsRoot}</span>.{' '}
           <button type="button" className="link-button" onClick={onOpenSettings}>
             Cambiar carpeta
@@ -162,11 +160,18 @@ function ProjectList({ history, onProject, onOpenSettings, now }: Props) {
               <th className="num">Sesiones</th>
               <th>Estado</th>
               <th>Última actividad</th>
+              {!demo && <th>Progreso visual</th>}
             </tr>
           </thead>
           <tbody>
             {shown.map((p) => (
-              <ProjectRow key={p.path} project={p} onOpen={onProject} now={now} />
+              <ProjectRow
+                key={p.path}
+                project={p}
+                onOpen={onProject}
+                now={now}
+                dashboard={demo ? null : dashboard}
+              />
             ))}
           </tbody>
         </table>
@@ -176,42 +181,81 @@ function ProjectList({ history, onProject, onOpenSettings, now }: Props) {
 }
 
 function ProjectRow({
+  dashboard,
   project: p,
   onOpen,
   now,
 }: {
+  dashboard: ReturnType<typeof useArt> | null;
   project: HistoryProject;
   onOpen: (path: string) => void;
   now: number;
 }) {
   const Icon = p.git ? FolderGit2 : FolderOpen;
+  const [expanded, toggle] = useState(false);
+  const image = dashboard?.data?.images.find((i) => i.project === p.path);
+  const plan = dashboard?.data?.plans.find((i) => i.project === p.path && i.id === image?.plan);
   return (
-    <tr>
-      <td>
-        <button type="button" className="link-button row-title" onClick={() => onOpen(p.path)}>
-          <Icon size={14} strokeWidth={1.75} aria-hidden /> {p.name}
-        </button>
-        <div className="muted mono small">{p.path}</div>
-      </td>
-      <td className="num">{p.sessions > 0 ? p.sessions : <span className="muted">—</span>}</td>
-      <td>
-        {p.open > 0 ? (
-          <span className="pill pill-ok">
-            <span className="dot" /> {p.open} abierta{p.open > 1 ? 's' : ''}
-          </span>
-        ) : !p.exists ? (
-          <span className="pill pill-neutral">Carpeta no encontrada</span>
-        ) : null}
-      </td>
-      <td className="muted">{p.lastActivity ? timeAgo(p.lastActivity, now) : '—'}</td>
-    </tr>
+    <>
+      <tr>
+        <td>
+          <button type="button" className="link-button row-title" onClick={() => onOpen(p.path)}>
+            <Icon size={14} strokeWidth={1.75} aria-hidden /> {p.name}
+          </button>
+          <div className="muted mono small">{p.path}</div>
+        </td>
+        <td className="num">{p.sessions > 0 ? p.sessions : <span className="muted">—</span>}</td>
+        <td>
+          {p.open > 0 ? (
+            <span className="pill pill-ok">
+              <span className="dot" /> {p.open} abierta{p.open > 1 ? 's' : ''}
+            </span>
+          ) : !p.exists ? (
+            <span className="pill pill-neutral">Carpeta no encontrada</span>
+          ) : null}
+        </td>
+        <td className="muted">{p.lastActivity ? timeAgo(p.lastActivity, now) : '—'}</td>
+        {dashboard && (
+          <td>
+            <button
+              className="button button-sm"
+              aria-expanded={expanded}
+              onClick={() => toggle(!expanded)}
+            >
+              {expanded
+                ? 'Ocultar'
+                : image?.enabled
+                  ? image.generating
+                    ? 'Generando…'
+                    : image.error
+                      ? 'Revisar'
+                      : plan
+                        ? plan.parts.filter((i) => i.done).length +
+                          ' / ' +
+                          plan.parts.length +
+                          ' hitos'
+                        : 'Ver imagen'
+                  : 'Activar imagen'}
+            </button>
+          </td>
+        )}
+      </tr>
+      {dashboard && expanded && (
+        <tr>
+          <td colSpan={5}>
+            <ArtPanel dashboard={dashboard} project={p.path} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
 function SessionList(props: Props & { project: string }) {
+  const dashboard = useArt(props.demo);
   const { history, control, controlState, roles, project, onSession, now } = props;
   const load = useCallback(() => history.sessions(project), [history, project]);
-  const { data, error, refresh } = usePolled(load);
+  const { data, error, refresh } = usePolling(load, REFRESH_MS);
   const [creating, setCreating] = useState(false);
   const sessions = data ?? [];
   return (
@@ -237,6 +281,7 @@ function SessionList(props: Props & { project: string }) {
         </button>
       </header>
       <p className="muted mono small">{project}</p>
+      {!props.demo && <ArtPanel dashboard={dashboard} project={project} />}
       {creating && (
         <NewSession
           control={control}

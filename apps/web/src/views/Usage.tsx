@@ -7,7 +7,7 @@ import {
   Info,
   Layers,
 } from 'lucide-react';
-import { agentLabel, formatTokens, formatUsd, projectName } from '../live/format.js';
+import { agentLabel, formatTokens, formatUsd, projectName, providerLabel } from '../live/format.js';
 import type { LiveState } from '../live/state.js';
 import { ICON } from '../nav.js';
 
@@ -67,7 +67,7 @@ export function Usage({ state, sessionId, onOpenSession }: Props) {
     .map((s) => ({
       key: s.id,
       label: projectName(s.project),
-      detail: s.id.slice(0, 8),
+      detail: providerLabel(s.provider) + ' · ' + s.id.slice(0, 8),
       tokens: s.tokensIn + s.tokensOut,
       usd: s.usd,
     }))
@@ -87,7 +87,7 @@ export function Usage({ state, sessionId, onOpenSession }: Props) {
       <div className="kpis">
         <div className="kpi">
           <span className="kpi-label">
-            <Coins {...ICON} aria-hidden /> Coste total
+            <Coins {...ICON} aria-hidden /> Coste registrado
           </span>
           <strong>{formatUsd(total.usd)}</strong>
         </div>
@@ -130,8 +130,9 @@ export function Usage({ state, sessionId, onOpenSession }: Props) {
         <Bars rows={sessionRows} onOpen={onOpenSession} />
       </section>
       <p className="muted small note">
-        <Info {...ICON} size={14} aria-hidden /> Los tokens y el coste llegan por OpenTelemetry con
-        unos segundos de retraso.
+        <Info {...ICON} size={14} aria-hidden /> Solo se suman los tokens y costes que comunica cada
+        proveedor. Un importe de cero puede indicar que falta el dato. La telemetría de Claude Code
+        puede tardar unos segundos.
       </p>
     </div>
   );

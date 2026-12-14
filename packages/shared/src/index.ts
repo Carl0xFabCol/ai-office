@@ -8,3 +8,4 @@ export * from './control.js';
 export * from './budget.js';
 export * from './settings.js';
 export * from './factory.js';
+export * from './art.js';

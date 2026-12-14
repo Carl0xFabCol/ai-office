@@ -1,7 +1,7 @@
-# AI Office
+# AI Office V2
 
-Panel en tiempo real para observar agentes de IA (en el MVP, sesiones de Claude Code): rol de cada
-chat, agentes y subagentes, pasos, tareas, fase del pipeline y consumo de tokens y coste.
+Aplicación local para diseñar y ejecutar entregas con agentes, revisar cambios de Git
+y observar sesiones, pasos, tareas y consumo. Solo se mantiene V2.
 Idioma del producto y de la documentación: español. Identificadores de código en inglés.
 
 ## Arquitectura
@@ -12,8 +12,10 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
                                   └─ SQLite (solo resúmenes y números)
 ```
 
-- `packages/shared`: formato de evento común (`AgentEvent`, esquema zod) y generador de eventos de
-  ejemplo. Es la única dependencia compartida: servicio e interfaz solo conocen este formato.
+- `packages/shared` define los eventos, los contratos, la validación y las reglas de ejecución de los flujos.
+- `apps/server/src/routes/factory.ts` coordina entregas, intentos y revisiones Git. Los adaptadores
+  `factory.ts`, `codex.ts` y `telemetry.ts` ejecutan pasos y registran el consumo. La ruta `art.ts`
+  gestiona las imágenes de progreso. La interfaz principal está en `apps/web/src/views/Factory.tsx`.
 - `apps/server`: Fastify. Escucha solo en `127.0.0.1` (puerto `AI_OFFICE_PORT`, 4100 por defecto).
   Cada fuente entra por un adaptador que traduce al formato común.
   - `src/adapters/claude-code/`: hooks (`hooks.ts`), OpenTelemetry (`otlp.ts`) y reglas de
@@ -43,8 +45,8 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 - `apps/web`: React + Vite. En desarrollo hace proxy de `/api` (con WebSocket) y `/health`.
   - `src/live/`: estado puro (`state.ts`, construido con eventos del formato común), conexión con
     reconexión (`useLive.ts`) y modo demostración (`?demo`, sin servicio).
-  - `src/views/` (Proyectos, Orquestación, Sesiones, Consumo, Ajustes) y `src/components/` (mapa de agentes
-    con React Flow, actividad, detalle, salida). Estilos en `src/app.css`, sin Tailwind.
+  - `src/views/` contiene las secciones del panel. `src/components/` reúne el mapa de agentes
+    con React Flow, la actividad, el detalle y la salida. Los estilos se escriben en CSS.
 - `apps/server/src/routes/settings.ts`: ajustes (`/api/settings`), hooks desde la interfaz
   (token; escribe `settings.json` con copia, helpers en `src/cli/settings-file.ts`), límites de
   presupuesto (`src/budget.ts`, en `preferences`; mensaje `budget` del canal en vivo, solo avisa)
@@ -52,7 +54,7 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   fuente `claude-code-import`, salta sesiones con eventos de hooks).
 - `apps/server/src/static.ts`: el servicio sirve `apps/web/dist` (o `AI_OFFICE_WEB_DIR`) en `/`.
 - `apps/desktop`: Tauri 2. La ventana abre `http://127.0.0.1:<puerto>/` servido por el servicio;
-  `src-tauri/src/service.rs` reutiliza un servicio que ya responda en `/health` o arranca el
+  `src-tauri/src/service.rs` reutiliza un servicio de la misma versión en `/health` o arranca el
   empaquetado (`scripts/prepare-resources.mjs`: `pnpm deploy` plano + interfaz + `node.exe`) y lo
   cierra al salir. Bandeja, una sola instancia, notificaciones y arranque con el sistema
   (plugins; la capacidad `remote` da permisos solo a `127.0.0.1`/`localhost`). La interfaz habla
@@ -61,9 +63,10 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 
 ## Reglas del proyecto
 
-- **Privacidad:** nunca se guarda el texto completo de prompts ni resultados. Los adaptadores
-  generan un `summary` corto por reglas fijas (sin IA) y descartan el original antes de guardar.
-  La vista de conversación lee el historial de Claude Code del disco al pedirla, sin copiarlo.
+- **Privacidad**. Nunca se guarda el texto completo de prompts ni resultados en el registro
+  de eventos. Los adaptadores generan un `summary` corto por reglas fijas y descartan el original.
+  Las definiciones de Factoría se guardan en `AI_OFFICE_HOME/deliveries`. Los resultados y las
+  claves de API solo viven en memoria. La conversación se lee del historial local al pedirla.
 - **Sin dependencias directas de Claude Code** fuera de su adaptador.
 - **Los hooks nunca bloquean a Claude Code:** responder rápido y configurarlos con
   `onFailure: "continue"`. Las aprobaciones de fase solo avisan. Solo las sesiones lanzadas
@@ -83,18 +86,7 @@ El servidor se arranca en desarrollo con `node --watch --import tsx`, no con `ts
 Windows, `tsx watch` lee la entrada de la terminal y, junto a vite en `pnpm dev`, deja el proceso
 del servidor bloqueado antes de escuchar (la web da `ECONNREFUSED 127.0.0.1:4100`).
 
-## Hoja de ruta del MVP
+## Documentación de V2
 
-0. Base del repositorio (monorepo, CI, formato de evento, eventos de ejemplo).
-1. Recepción de eventos: receptor de hooks, receptor OTLP, adaptador de Claude Code, SQLite con
-   Drizzle, comando que instala hooks y variables de OpenTelemetry en `~/.claude/settings.json`.
-2. Interfaz en vivo: WebSocket, mapa de agentes (React Flow), actividad, sesiones, consumo.
-3. Roles y pipeline: roles como agentes en `.claude/agents/`, rol inyectado en `SessionStart`,
-   fases con condiciones de salida, avisos de aprobación, vista de tareas.
-   3.5. Panel central: explorar proyectos, sesiones pasadas y conversaciones; lanzar sesiones y
-   escribir en ellas con el Claude Agent SDK; permisos de herramientas desde el panel (hecho).
-4. App de escritorio con Tauri, ajustes, alertas de presupuesto, importación de historial (hecho).
-
-Fuera del MVP: modo Ejecutar con claves API de terceros (lanzar Claude Code con la cuenta del
-usuario sí entra, en la fase 3.5), resúmenes con IA, aprobaciones
-que bloquean herramientas, versión pública.
+Consulta [la guía de Factoría](docs/factoria.md) para el funcionamiento actual y
+[el plan de evolución](docs/plan-factoria.md) para las mejoras pendientes.

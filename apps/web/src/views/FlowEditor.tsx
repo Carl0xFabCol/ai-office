@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Background, Controls, ReactFlow, Position, MarkerType } from '@xyflow/react';
 import { Plus, Trash2 } from 'lucide-react';
 import {
+  checkCommands,
   flowSchema,
+  isApiEngine,
   repairFailure,
   levels,
   step,
@@ -16,15 +18,7 @@ import {
   type Run,
 } from '@ai-office/shared';
 import '@xyflow/react/dist/style.css';
-
-export const statusLabels = {
-  done: 'Completado',
-  pending: 'Pendiente',
-  running: 'Ejecutando',
-  unknown: 'Verificar',
-  skipped: 'Omitido',
-  failed: 'Fallido',
-};
+import { statusLabels } from '../live/factory.js';
 
 export function Graph({
   flow,
@@ -173,7 +167,7 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
         >
           JSON
         </button>
-        <button type="button" onClick={add}>
+        <button type="button" onClick={add} disabled={flow.steps.length >= 50}>
           <Plus size={15} />
           Paso
         </button>
@@ -259,12 +253,16 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
               </select>
             </label>
           </div>
-          {['codex', 'openai', 'anthropic'].includes(current.engine) && (
+          {(current.engine === 'codex' || isApiEngine(current.engine)) && (
             <label>
               Modelo
               <input
                 placeholder={
-                  current.engine === 'codex' ? 'Predeterminado' : 'Identificador del modelo'
+                  current.engine === 'codex'
+                    ? 'Predeterminado'
+                    : current.engine === 'openrouter'
+                      ? 'proveedor/modelo'
+                      : 'Identificador del modelo'
                 }
                 value={current.model}
                 onChange={(e) => update({ model: e.target.value })}
@@ -288,17 +286,7 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
                 value={current.instruction}
                 onChange={(e) => update({ instruction: e.target.value })}
               >
-                {[
-                  'npm test',
-                  'pnpm test',
-                  'node --test',
-                  'cargo test',
-                  'npm run build',
-                  'npm run lint',
-                  'pnpm run typecheck',
-                  'pnpm run build',
-                  'pnpm run lint',
-                ].map((c) => (
+                {checkCommands.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
@@ -395,7 +383,11 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
                 ...flow,
                 steps: flow.steps
                   .filter((s) => s !== current)
-                  .map((s) => ({ ...s, needs: s.needs.filter((n) => n !== current.id) })),
+                  .map((s) => ({
+                    ...s,
+                    needs: s.needs.filter((n) => n !== current.id),
+                    repair: s.repair === current.id ? undefined : s.repair,
+                  })),
               })
             }
           >

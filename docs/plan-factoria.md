@@ -1,14 +1,27 @@
-# AI Office · Plan de producto e implementación
+# AI Office V2 · Plan de producto e implementación
 
-**Propuesta para la siguiente etapa de la aplicación de escritorio.** La prueba de éxito será poder abrir AI Office, describir una aplicación, decidir cómo construirla y terminar con una versión que se puede ejecutar, probar y revisar. El usuario podrá intervenir en cualquier paso y entender qué queda pendiente al volver al día siguiente.
+## Consolidación de la versión 0.2.0
+
+| Objetivo                           | Cambio aplicado                                                                                                                     | Cómo comprobarlo                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Mantener una sola versión          | El servicio y el escritorio identifican la versión 0.2.0. El arranque comprueba la compatibilidad antes de reutilizar un servicio.  | Comparar `/health` con las propiedades del ejecutable.                               |
+| Reducir la carga                   | El listado pide resúmenes. El editor y los mapas se cargan al abrirlos. Las consultas periódicas se suspenden al ocultar la página. | Abrir la lista y comprobar que la respuesta de `?view=summary` omite los resultados. |
+| Retomar el trabajo                 | El borrador se mantiene en memoria al cambiar de sección. Se pueden reponer resultados correctos y fallidos tras reiniciar.         | Cambiar a Ajustes y regresar. Probar un flujo con una rama de fallo.                 |
+| Localizar entregas y ver su avance | Hay filtros combinables y el progreso excluye los pasos omitidos.                                                                   | Buscar sin tildes y completar una entrega con una rama condicional.                  |
+
+La [guía de uso](factoria.md) describe las funciones disponibles. La propuesta original que sigue recoge también mejoras futuras, como el aislamiento por agente y los subflujos.
+
+## Propuesta de evolución
+
+La prueba de éxito será poder abrir AI Office, describir una aplicación, decidir cómo construirla y terminar con una versión que se puede ejecutar, probar y revisar. El usuario podrá intervenir en cualquier paso y entender qué queda pendiente al volver al día siguiente.
 
 ## 1. La unidad de trabajo es una entrega
 
 Un proyecto agrupa repositorios, decisiones, normas, tareas y entregas. Una entrega concreta un objetivo verificable, por ejemplo «Permitir que el cliente exporte sus facturas». Tiene criterios de aceptación, responsable, revisión base de Git y un flujo elegido. Puede requerir varias ejecuciones. Las sesiones pertenecen a los pasos de esas ejecuciones y pueden continuar entre intentos compatibles.
 
-Esto cambia tres decisiones actuales del producto.
+El diseño inicial partía de tres decisiones del producto.
 
-| Hoy en el repositorio                                                                      | Evolución                                                                                                                                       |
+| Punto de partida                                                                           | Evolución                                                                                                                                       |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Proyectos y conversaciones se descubren desde el historial de Claude Code.                 | Crear proyecto vacío, abrir carpeta o clonar un repositorio aunque nunca haya tenido sesiones. Vincular el historial existente bajo demanda.    |
 | La vista Tareas refleja eventos de herramientas. El pipeline interpreta actividad y avisa. | Crear y priorizar tareas propias, asignar dependencias y lanzar trabajo. Una prueba fallida impide integrar aunque el agente declare éxito.     |

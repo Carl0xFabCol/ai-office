@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
+import serverPackage from '../package.json' with { type: 'json' };
 import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -30,6 +31,7 @@ import {
   type HistoryDeps,
 } from './routes/history.js';
 import { registerFactory } from './routes/factory.js';
+import { executorTelemetry } from './adapters/telemetry.js';
 import { registerOfficeRoutes } from './routes/office.js';
 import { sessionContext } from './session-context.js';
 import {
@@ -210,7 +212,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     }
   };
 
-  app.get('/health', async () => ({ status: 'ok', version: '0.1.0' }));
+  app.get('/health', async () => ({ status: 'ok', version: serverPackage.version }));
 
   // Receptor de hooks de Claude Code. Responde enseguida y sin decisiones: nunca
   // bloquea ni modifica lo que hace Claude Code. En SessionStart añade el rol y la fase.
@@ -273,6 +275,10 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     defaultProjectsRoot: options.projectsRoot ?? join(homedir(), 'Documents'),
   };
   registerHistoryRoutes(app, historyDeps);
+  const telemetry = executorTelemetry(workspace, now, ingest, () =>
+    app.log.warn('No se pudo registrar la telemetría del proveedor.'),
+  );
+  app.addHook('onClose', async () => telemetry.close());
   registerFactory(
     app,
     db,
@@ -280,6 +286,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
     options.home ?? join(homedir(), '.ai-office'),
     requireToken,
     () => getPreferences(historyDeps).projectsRoot,
+    telemetry.start,
   );
   registerControlRoutes(app, { control, token, history: () => historyOptions(historyDeps) });
   registerSettingsRoutes(app, {

@@ -1,10 +1,27 @@
 import { z } from 'zod';
 
+export const apiEngines = ['openai', 'anthropic', 'openrouter', 'groq'] as const;
+export const checkCommands = [
+  'npm test',
+  'pnpm test',
+  'node --test',
+  'cargo test',
+  ...['npm', 'pnpm'].flatMap((tool) =>
+    ['test', 'build', 'lint', 'typecheck'].map((script) => `${tool} run ${script}`),
+  ),
+];
+export type ApiEngine = (typeof apiEngines)[number];
+export function isApiEngine(engine: string): engine is ApiEngine {
+  return apiEngines.some((candidate) => candidate === engine);
+}
+
 export const engines = {
   codex: 'Codex · ChatGPT',
   claude: 'Claude Code · asistido',
   openai: 'OpenAI · API',
   anthropic: 'Anthropic · API',
+  openrouter: 'OpenRouter · API',
+  groq: 'Groq · API',
   human: 'Decisión humana',
   check: 'Prueba local',
   diff: 'Cambios Git',
@@ -28,7 +45,7 @@ export const stepSchema = z.object({
   timeout: z.number().int().min(5).max(3600).default(600),
 });
 export type Step = z.infer<typeof stepSchema>;
-export const flowSchema = z
+const storedFlowSchema = z
   .object({
     name,
     parallel: z.number().int().min(1).max(8),
@@ -41,8 +58,7 @@ export const flowSchema = z
     for (const s of steps) {
       if (s.needs.some((n) => !ids.has(n))) issue('Falta una dependencia de ' + s.label);
       if (s.write && s.engine !== 'codex') issue('Solo Codex admite edición automática');
-      if (['openai', 'anthropic'].includes(s.engine) && !s.model)
-        issue('Indica el modelo de API en ' + s.label);
+      if (isApiEngine(s.engine) && !s.model) issue('Indica el modelo de API en ' + s.label);
       if (s.engine === 'check' && !s.instruction.trim()) issue('Indica un comando de prueba');
       if (s.when === 'failure' && !s.needs.length) issue('Falta el paso que puede fallar');
       if (
@@ -60,13 +76,26 @@ export const flowSchema = z
     if (ready.size !== steps.length)
       issue('El flujo contiene un ciclo o una dependencia inexistente');
   });
+// Conservar el acceso a entregas guardadas antes de endurecer la validación del editor.
+export const flowSchema = storedFlowSchema.superRefine(({ steps }, ctx) => {
+  for (const s of steps) {
+    if (new Set(s.needs).size !== s.needs.length)
+      ctx.addIssue({ code: 'custom', message: 'Hay dependencias duplicadas en ' + s.label });
+    if (s.engine === 'check' && !checkCommands.includes(s.instruction.trim()))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Selecciona un comando de prueba permitido en ' + s.label,
+      });
+  }
+});
 export type Flow = z.infer<typeof flowSchema>;
-export const deliverySchema = z.object({
+export const storedDeliverySchema = z.object({
   project: z.string().trim().min(1).max(1024),
   goal: z.string().trim().min(1).max(4000),
   criteria: z.string().max(8000),
-  flow: flowSchema,
+  flow: storedFlowSchema,
 });
+export const deliverySchema = storedDeliverySchema.extend({ flow: flowSchema });
 export type Delivery = z.infer<typeof deliverySchema>;
 export function step(
   id: string,
@@ -186,18 +215,42 @@ export function runLabel(run: Run) {
   if (states.some((a) => a.status === 'pending')) return 'Pendiente';
   return states.some((a) => a.status === 'failed') ? 'Con fallos' : 'Completada';
 }
+/** Para la lista no hacen falta las instrucciones, los hilos ni los resultados. */
+export function summarizeRun(run: Run) {
+  const states = Object.values(run.states).filter((a) => a.status !== 'skipped');
+  return {
+    id: run.id,
+    project: run.project,
+    goal: run.goal,
+    created: run.created,
+    flowName: run.flow.name,
+    status: runLabel(run),
+    done: states.filter((a) => a.status === 'done').length,
+    total: states.length,
+  };
+}
+export type RunSummary = ReturnType<typeof summarizeRun>;
+
+export function missingOutputs(run: Run, s: Step) {
+  return s.needs.filter((id) => {
+    const dep = run.states[id]!;
+    return (dep.status === 'done' || dep.status === 'failed') && dep.output === undefined;
+  });
+}
 export function contextFor(run: Run, s: Step) {
   return [
     'Objetivo',
     run.goal,
     'Criterios',
     run.criteria,
-    ...s.needs.map((id) =>
-      [
-        run.flow.steps.find((n) => n.id === id)!.label,
-        run.states[id]!.output ?? '[Sin resultado disponible. Reponer antes de continuar]',
-      ].join('\n'),
-    ),
+    ...s.needs
+      .filter((id) => run.states[id]!.status !== 'skipped')
+      .map((id) =>
+        [
+          run.flow.steps.find((n) => n.id === id)!.label,
+          run.states[id]!.output ?? '[Sin resultado disponible. Reponer antes de continuar]',
+        ].join('\n'),
+      ),
     s.label,
     s.instruction,
     ...(run.states[s.id]?.status === 'pending' && run.states[s.id]?.output

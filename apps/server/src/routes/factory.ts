@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { registerArt } from './art.js';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname, basename, isAbsolute } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -6,7 +7,13 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
   createRun,
+  apiEngines,
+  isApiEngine,
+  engines,
   deliverySchema,
+  storedDeliverySchema,
+  summarizeRun,
+  missingOutputs,
   readiness,
   settle,
   contextFor,
@@ -19,6 +26,7 @@ import { factoryRuns } from '../db/schema.js';
 import type { Db } from '../db/client.js';
 import { execute, local, type Keys } from '../adapters/factory.js';
 import { codex } from '../adapters/codex.js';
+import type { StartTelemetry } from '../adapters/telemetry.js';
 
 const action = z.object({
   id: z.uuid(),
@@ -46,6 +54,7 @@ export function registerFactory(
   home: string,
   guard: Guard,
   root: () => string,
+  telemetry: StartTelemetry,
 ) {
   const auth = { onRequest: guard };
   const keys: Keys = {};
@@ -74,7 +83,7 @@ export function registerFactory(
     .where(eq(factoryRuns.workspaceId, workspace))
     .all()) {
     try {
-      const input = deliverySchema.parse(JSON.parse(readFileSync(document(row.id), 'utf8')));
+      const input = storedDeliverySchema.parse(JSON.parse(readFileSync(document(row.id), 'utf8')));
       const run: Run = { ...JSON.parse(row.state), ...input };
       runs.set(run.id, run);
       for (const a of Object.values(run.states))
@@ -88,24 +97,49 @@ export function registerFactory(
   }
   let closing = false;
   const shutdown = new AbortController();
+  const art = registerArt(app, db, workspace, home, auth, keys, runs, shutdown.signal, telemetry);
   app.addHook('onClose', async () => {
     closing = true;
     shutdown.abort();
     for (const c of controllers.values()) c.abort();
   });
-  app.get('/api/factory', auth, async (_, reply) => {
+  app.get<{ Querystring: { view?: string; run?: string } }>(
+    '/api/factory',
+    auth,
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const { view, run } = req.query;
+      const ordered = [...runs.values()].sort((a, b) => b.created.localeCompare(a.created));
+      return {
+        root: root(),
+        keys: Object.keys(keys),
+        ...(view === 'summary'
+          ? { runs: ordered.map(summarizeRun), selected: run ? (runs.get(run) ?? null) : null }
+          : { runs: ordered }),
+        imageTarget: art.target(),
+      };
+    },
+  );
+  app.get('/api/factory/key', auth, async (_, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { root: root(), keys: Object.keys(keys), runs: [...runs.values()].reverse() };
+    return { keys: Object.keys(keys) };
   });
   app.post('/api/factory/key', auth, async (req, reply) => {
     const parsed = z
-      .object({ engine: z.enum(['openai', 'anthropic']), key: z.string().trim().max(4096) })
+      .object({
+        engine: z.enum(apiEngines),
+        key: z
+          .string()
+          .trim()
+          .max(4096)
+          .regex(/^[!-~]*$/),
+      })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Perfil no válido' });
     const { engine, key } = parsed.data;
     if (key) keys[engine] = key;
     else delete keys[engine];
-    return { ok: true };
+    return { ok: true, keys: Object.keys(keys) };
   });
   app.post('/api/factory/codex', auth, async (req, reply) => {
     const login = z.object({ login: z.boolean() }).parse(req.body).login;
@@ -127,6 +161,7 @@ export function registerFactory(
         input: deliverySchema,
         mode: z.enum(['open', 'create', 'branch', 'clone']),
         url: z.string().default(''),
+        art: z.boolean().default(false),
       })
       .safeParse(req.body);
     if (!parse.success) return reply.code(400).send({ error: parse.error.issues[0]?.message });
@@ -170,6 +205,13 @@ export function registerFactory(
       const run = createRun(input, id);
       if (origin) run.origin = origin;
       save(run);
+      if (parse.data.art) {
+        try {
+          art.enable(run);
+        } catch {
+          app.log.warn('No se pudo activar la imagen de progreso.');
+        }
+      }
       return run;
     } catch {
       return reply.code(400).send({
@@ -268,7 +310,11 @@ export function registerFactory(
     const controller = new AbortController();
     controllers.set(id + s.id, controller);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(s.timeout * 1000)]);
+    const trace = ['check', 'diff'].includes(s.engine)
+      ? null
+      : telemetry({ project: run.project, provider: s.engine, model: s.model });
     const finish = (ok: boolean, output: string) => {
+      trace?.finish(ok && !run.cancelled);
       controllers.delete(id + s.id);
       if (closing || run.cancelled) return;
       a.status = ok ? 'done' : 'failed';
@@ -286,6 +332,7 @@ export function registerFactory(
       keys,
       signal,
       resume: a.session,
+      ...(trace ? { onUsage: trace.onUsage } : {}),
       onThread: (thread) => {
         if (!closing && !run.cancelled) {
           a.session = thread;
@@ -317,13 +364,8 @@ export function registerFactory(
         Object.values(run.states).filter((x) => x.status === 'running').length >= run.flow.parallel
       )
         break;
-      if (
-        s.needs.some(
-          (id) => run.states[id]!.status !== 'skipped' && run.states[id]!.output === undefined,
-        )
-      )
-        continue;
-      if ((s.engine === 'openai' || s.engine === 'anthropic') && !keys[s.engine]) continue;
+      if (s.engine !== 'check' && s.engine !== 'diff' && missingOutputs(run, s).length) continue;
+      if (isApiEngine(s.engine) && !keys[s.engine]) continue;
       a.count++;
       a.started = new Date().toISOString();
       launch(run, s, contextFor(run, s));
@@ -357,7 +399,7 @@ export function registerFactory(
       if (!s || run.paused) return conflict('Paso no disponible');
       const a = run.states[s.id]!;
       if (op === 'restore') {
-        if (a.status !== 'done' || a.output !== undefined || !text.trim())
+        if (!['done', 'failed'].includes(a.status) || a.output !== undefined || !text.trim())
           return conflict('Este resultado no se puede reponer');
         a.output = text;
       } else if (op === 'retry') {
@@ -376,6 +418,8 @@ export function registerFactory(
         )
           return conflict('Revisa dependencias y concurrencia');
         const manual = s.engine === 'human' || s.engine === 'claude';
+        if (isApiEngine(s.engine) && !keys[s.engine])
+          return conflict('Conecta ' + engines[s.engine] + ' en Ajustes → Conexiones.');
         if ((op === 'reject' && !manual) || (!text.trim() && !['check', 'diff'].includes(s.engine)))
           return conflict('Falta el contenido del paso');
         if (occupied(run, s))
