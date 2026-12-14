@@ -85,6 +85,8 @@ Antes de cada commit deben pasar `format:check`, `lint`, `typecheck` y `test` (l
 El servidor se arranca en desarrollo con `node --watch --import tsx`, no con `tsx watch`: en
 Windows, `tsx watch` lee la entrada de la terminal y, junto a vite en `pnpm dev`, deja el proceso
 del servidor bloqueado antes de escuchar (la web da `ECONNREFUSED 127.0.0.1:4100`).
+La vigilancia se limita a `src` y `packages/shared/src` con `--watch-path`: en Windows, vigilar
+`node_modules` reinicia el servicio (y borra las claves en memoria) cuando un agente lee archivos.
 
 ## Documentación de V2
 
