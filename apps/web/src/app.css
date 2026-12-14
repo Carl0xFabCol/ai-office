@@ -831,6 +831,27 @@ input[type='checkbox'] {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+.agent-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.form-row.agent-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.agent-row > * {
+  min-width: 0;
+}
+.agent-row > button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
 fieldset {
   display: flex;
   flex-wrap: wrap;

@@ -58,10 +58,20 @@ export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env) {
   return dir;
 }
 
+/**
+ * OpenRouter nombra los modelos de Anthropic con proveedor y versión con punto:
+ * `claude-sonnet-5-5` pasa a `anthropic/claude-sonnet-5.5`. Los ids con `/` se respetan.
+ */
+export function openRouterModel(model: string) {
+  if (!model || model.includes('/')) return model;
+  const match = /^(claude-[a-z]+-\d+)-(\d+)$/.exec(model);
+  return 'anthropic/' + (match ? match[1] + '.' + match[2] : model);
+}
+
 export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): AgentLaunch {
   const { engine, keys, step } = task;
   const env = cleanEnv();
-  const model = step.model.trim();
+  let model = step.model.trim();
   if (engine === 'claude-agent') {
     // Una clave de API, nunca la suscripción de Claude Code: con ANTHROPIC_API_KEY definida
     // (aunque sea vacía con OpenRouter) el agente no usa el inicio de sesión guardado.
@@ -70,6 +80,7 @@ export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): 
       env.ANTHROPIC_BASE_URL = 'https://openrouter.ai/api';
       env.ANTHROPIC_AUTH_TOKEN = keys.openrouter;
       env.ANTHROPIC_API_KEY = '';
+      model = openRouterModel(model);
     } else throw new Error('Añade una clave de Anthropic u OpenRouter en Ajustes → Conexiones.');
     if (model) env.ANTHROPIC_MODEL = model;
     env.CLAUDE_CONFIG_DIR = claudeConfigDir();

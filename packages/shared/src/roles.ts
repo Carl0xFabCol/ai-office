@@ -21,6 +21,8 @@ export const roleInputSchema = z.object({
 export type RoleInput = z.infer<typeof roleInputSchema>;
 
 export interface Role extends RoleInput {
+  /** Agente asignado (id de la biblioteca de agentes) o null. */
+  agent: string | null;
   position: number;
   updatedAt: string;
 }

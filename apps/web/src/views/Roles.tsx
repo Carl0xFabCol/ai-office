@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react';
-import { FileCode, Plus, Trash, UserCog } from 'lucide-react';
-import type { Role, RoleInput } from '@ai-office/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, FileCode, Plus, Trash, UserCog } from 'lucide-react';
+import {
+  AGENT_ID,
+  agentEngines,
+  agentListSchema,
+  engines,
+  type Agent,
+  type Role,
+  type RoleInput,
+} from '@ai-office/shared';
 import { ProjectPicker } from '../components/ProjectPicker.js';
 import type { OfficeActions, RoleFileStatus } from '../live/actions.js';
 import { ICON } from '../nav.js';
@@ -132,6 +140,148 @@ function RoleForm({
   );
 }
 
+function AgentSelect({
+  role,
+  agents,
+  actions,
+  onError,
+}: {
+  role: Role;
+  agents: Agent[];
+  actions: OfficeActions;
+  onError: (message: string | null) => void;
+}) {
+  const known = agents.some((a) => a.id === role.agent);
+  return (
+    <label className="form">
+      <span>Agente que hace el trabajo de este rol en la Factoría</span>
+      <select
+        value={known ? (role.agent ?? '') : ''}
+        onChange={(e) =>
+          actions.assignAgent(role.id, e.target.value || null).then(
+            () => onError(null),
+            (err: Error) => onError(err.message),
+          )
+        }
+      >
+        <option value="">Sin agente</option>
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name} · {engines[a.engine]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AgentLibrary({
+  agents,
+  onSave,
+}: {
+  agents: Agent[];
+  onSave: (list: Agent[]) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(agents);
+  const set = (index: number, patch: Partial<Agent>) =>
+    setDraft((list) => list.map((a, i) => (i === index ? { ...a, ...patch } : a)));
+  const valid = agentListSchema.safeParse(draft);
+  const changed = JSON.stringify(draft) !== JSON.stringify(agents);
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid.success) void onSave(valid.data);
+      }}
+    >
+      <p className="muted small">
+        Un agente es quién trabaja: ejecutor, modelo y credencial. Los pasos de rol de la Factoría
+        usan el agente asignado al rol, así que cambiarlo aquí cambia el proveedor sin tocar los
+        flujos. El modelo vacío usa el predeterminado del ejecutor.
+      </p>
+      <ul className="agent-list">
+        {draft.map((agent, index) => (
+          <li key={index} className="form-row agent-row">
+            <input
+              aria-label="Identificador"
+              className="mono"
+              required
+              pattern={AGENT_ID.source.slice(1, -1)}
+              title="Minúsculas, números y guiones"
+              value={agent.id}
+              onChange={(e) => set(index, { id: e.target.value })}
+            />
+            <input
+              aria-label="Nombre"
+              required
+              maxLength={60}
+              value={agent.name}
+              onChange={(e) => set(index, { name: e.target.value })}
+            />
+            <select
+              aria-label="Ejecutor"
+              value={agent.engine}
+              onChange={(e) => set(index, { engine: e.target.value as Agent['engine'] })}
+            >
+              {agentEngines.map((engine) => (
+                <option key={engine} value={engine}>
+                  {engines[engine]}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Modelo"
+              className="mono"
+              placeholder="Predeterminado"
+              maxLength={128}
+              value={agent.model}
+              onChange={(e) => set(index, { model: e.target.value })}
+            />
+            <button
+              type="button"
+              className="button button-danger"
+              aria-label={'Quitar ' + agent.name}
+              onClick={() => setDraft((list) => list.filter((_, i) => i !== index))}
+            >
+              <Trash {...ICON} aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!valid.success && changed && (
+        <p className="danger small">{valid.error.issues[0]?.message ?? 'Revisa los agentes'}</p>
+      )}
+      <div className="form-actions">
+        <button
+          type="button"
+          className="button"
+          onClick={() =>
+            setDraft((list) => [
+              ...list,
+              {
+                id: 'agente-' + (list.length + 1),
+                name: 'Nuevo agente',
+                engine: 'codex',
+                model: '',
+              },
+            ])
+          }
+        >
+          <Plus {...ICON} aria-hidden /> Añadir agente
+        </button>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={!changed || !valid.success}
+        >
+          Guardar agentes
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function RoleFiles({
   project,
   roles,
@@ -221,6 +371,32 @@ function RoleFiles({
 export function Roles({ roles, project, projects, onProject, actions }: Props) {
   const [selected, setSelected] = useState<string | null>(roles[0]?.id ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    actions.listAgents().then(
+      (list) => {
+        if (!cancelled) setAgents(list);
+      },
+      (e: Error) => {
+        if (!cancelled) setError(e.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [actions]);
+  const saveAgents = useCallback(
+    async (list: Agent[]) => {
+      try {
+        setAgents(await actions.saveAgents(list));
+        setError(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [actions],
+  );
   const current = selected === NEW ? null : (roles.find((r) => r.id === selected) ?? roles[0]);
   const isNew = selected === NEW || !current;
 
@@ -278,7 +454,9 @@ export function Roles({ roles, project, projects, onProject, actions }: Props) {
                   <span className="activity-name">{role.name}</span>
                   <span className="activity-summary">{role.description}</span>
                 </span>
-                <span className="activity-side muted mono">{role.model ?? 'heredado'}</span>
+                <span className="activity-side muted">
+                  {agents.find((a) => a.id === role.agent)?.name ?? 'Sin agente'}
+                </span>
               </button>
             </li>
           ))}
@@ -294,6 +472,9 @@ export function Roles({ roles, project, projects, onProject, actions }: Props) {
               {error}
             </p>
           )}
+          {!isNew && (
+            <AgentSelect role={current} agents={agents} actions={actions} onError={setError} />
+          )}
           <RoleForm
             key={isNew ? NEW : `${current.id}@${current.updatedAt}`}
             initial={isNew ? blank : current}
@@ -301,6 +482,14 @@ export function Roles({ roles, project, projects, onProject, actions }: Props) {
             onSave={save}
             {...(isNew ? {} : { onDelete: () => remove(current) })}
           />
+        </section>
+        <section className="panel">
+          <header className="panel-head">
+            <Bot {...ICON} className="panel-icon" aria-hidden />
+            <h2>Agentes</h2>
+            <span className="muted">{agents.length}</span>
+          </header>
+          <AgentLibrary key={JSON.stringify(agents)} agents={agents} onSave={saveAgents} />
         </section>
         <section className="panel">
           <header className="panel-head">

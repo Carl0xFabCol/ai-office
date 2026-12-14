@@ -23,7 +23,7 @@ export function isAcpEngine(engine: string): engine is AcpEngine {
 }
 /** Ejecutores que pueden editar archivos del proyecto. */
 export function canWrite(engine: string) {
-  return engine === 'codex' || isAcpEngine(engine);
+  return engine === 'codex' || engine === 'role' || isAcpEngine(engine);
 }
 /** Claves válidas para cada ejecutor, por orden de preferencia. Codex usa su propia cuenta. */
 export function keysFor(engine: string): ApiEngine[] {
@@ -39,6 +39,7 @@ export const engines = {
   codex: 'Codex · ChatGPT',
   'claude-agent': 'Claude · agente',
   'gemini-cli': 'Gemini CLI · agente',
+  role: 'Rol (agente asignado)',
   claude: 'Claude Code · asistido',
   openai: 'OpenAI · API',
   anthropic: 'Anthropic · API',
@@ -64,6 +65,11 @@ export const stepSchema = z.object({
   needs: z.array(id).max(50),
   attempts: z.number().int().min(1).max(10),
   repair: id.optional(),
+  /** Con el ejecutor `role`, el rol cuyo agente asignado hará el paso. */
+  role: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+    .optional(),
   when: z.enum(['success', 'failure', 'always']).default('success'),
   timeout: z.number().int().min(5).max(3600).default(600),
 });
@@ -83,6 +89,7 @@ const storedFlowSchema = z
       if (s.write && !canWrite(s.engine))
         issue('Solo los agentes (Codex, Claude y Gemini CLI) admiten edición');
       if (isApiEngine(s.engine) && !s.model) issue('Indica el modelo de API en ' + s.label);
+      if (s.engine === 'role' && !s.role) issue('Elige un rol en ' + s.label);
       if (s.engine === 'check' && !s.instruction.trim()) issue('Indica un comando de prueba');
       if (s.when === 'failure' && !s.needs.length) issue('Falta el paso que puede fallar');
       if (

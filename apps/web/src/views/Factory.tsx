@@ -16,6 +16,7 @@ import {
   type Delivery,
   type Run,
   type Step,
+  type Role,
 } from '@ai-office/shared';
 import { filterRuns, request, statusLabels, type Office } from '../live/factory.js';
 import { usePolling } from '../live/usePolling.js';
@@ -32,8 +33,15 @@ const blank = (): Delivery => ({
   project: '',
   flow: structuredClone(templates[0]!),
 });
-type Props = { demo: boolean; projects: string[]; openClaude: (path: string) => void };
-export function Factory({ demo, projects, openClaude }: Props) {
+type Props = {
+  demo: boolean;
+  projects: string[];
+  roles: Role[];
+  openClaude: (path: string) => void;
+};
+/** Nombre del ejecutor de un paso; en los pasos de rol, el rol. */
+const executor = (s: Step) => (s.engine === 'role' ? 'Rol ' + (s.role ?? '') : engines[s.engine]);
+export function Factory({ demo, projects, roles, openClaude }: Props) {
   const [page, show] = useState(() => {
     if (demo) return 'new';
     const saved = sessionStorage.getItem('factory.page');
@@ -209,7 +217,7 @@ export function Factory({ demo, projects, openClaude }: Props) {
             </div>
           </div>
           <Suspense fallback={<p role="status">Cargando diseñador…</p>}>
-            <FlowEditor flow={draft.flow} set={(flow) => set({ ...draft, flow })} />
+            <FlowEditor flow={draft.flow} set={(flow) => set({ ...draft, flow })} roles={roles} />
           </Suspense>
           <label className="fx-check">
             <input
@@ -442,7 +450,7 @@ function Execution(props: ExecProps) {
           {run.flow.steps.map((n) => (
             <div key={n.id}>
               <strong>
-                {n.label} · {engines[n.engine]} {n.model} {n.write ? ' · Escritura' : ''}
+                {n.label} · {executor(n)} {n.model} {n.write ? ' · Escritura' : ''}
               </strong>
               <small>
                 {n.instruction} · Entradas {n.needs.join(', ') || 'del proyecto'}
@@ -515,7 +523,7 @@ function Inspector({
   return (
     <div className="fx-box">
       <h2>
-        {s.label} · {engines[s.engine]} {s.model}
+        {s.label} · {executor(s)} {s.model}
       </h2>
       <small>
         {statusLabels[a.status]} · Intento {a.count}/{s.attempts}{' '}

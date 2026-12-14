@@ -23,6 +23,7 @@ import { otlpLogsToEvents } from './adapters/claude-code/otlp.js';
 import type { Db } from './db/client.js';
 import { advancePipeline, listPhaseViews, projectsWithPhases } from './pipeline.js';
 import { getRole, listRoles, seedDefaultRoles } from './roles.js';
+import { seedDefaultAgents } from './agents.js';
 import { registerControlRoutes } from './routes/control.js';
 import {
   getPreferences,
@@ -103,6 +104,7 @@ export function buildApp(options: BuildOptions): FastifyInstance {
   });
 
   seedDefaultRoles(db, workspace, now());
+  seedDefaultAgents(db, workspace, now());
 
   // Cada cambio se reenvía a las interfaces conectadas.
   const bus = new EventEmitter();

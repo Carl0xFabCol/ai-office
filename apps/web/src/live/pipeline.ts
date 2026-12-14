@@ -1,5 +1,6 @@
 import {
   DEFAULT_PHASES,
+  DEFAULT_ROLE_AGENTS,
   DEFAULT_ROLES,
   evaluatePhase,
   isPhaseComplete,
@@ -19,6 +20,7 @@ import {
 export function demoRoles(now = new Date()): Role[] {
   return DEFAULT_ROLES.map((role, position) => ({
     ...role,
+    agent: DEFAULT_ROLE_AGENTS[role.id] ?? null,
     position,
     updatedAt: now.toISOString(),
   }));
@@ -134,10 +136,13 @@ export const localRoles = {
   create(roles: Role[], input: RoleInput, now: string): Role[] {
     if (roles.some((r) => r.id === input.id)) throw new Error(`Ya existe el rol ${input.id}`);
     const position = Math.max(-1, ...roles.map((r) => r.position)) + 1;
-    return [...roles, { ...input, position, updatedAt: now }];
+    return [...roles, { ...input, agent: null, position, updatedAt: now }];
   },
   update(roles: Role[], input: RoleInput, now: string): Role[] {
     return roles.map((r) => (r.id === input.id ? { ...r, ...input, updatedAt: now } : r));
+  },
+  assign(roles: Role[], id: string, agent: string | null, now: string): Role[] {
+    return roles.map((r) => (r.id === id ? { ...r, agent, updatedAt: now } : r));
   },
   remove(roles: Role[], id: string): Role[] {
     return roles.filter((r) => r.id !== id);

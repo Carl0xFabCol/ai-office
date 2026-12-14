@@ -9,3 +9,4 @@ export * from './budget.js';
 export * from './settings.js';
 export * from './factory.js';
 export * from './art.js';
+export * from './agents.js';

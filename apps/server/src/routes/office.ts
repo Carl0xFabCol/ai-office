@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { phaseInputSchema, roleInputSchema } from '@ai-office/shared';
+import { agentListSchema, phaseInputSchema, roleInputSchema } from '@ai-office/shared';
+import { assignAgent, listAgents, saveAgents } from '../agents.js';
 import {
   InvalidProjectError,
   readRoleFile,
@@ -66,6 +67,27 @@ export function registerOfficeRoutes(app: FastifyInstance, deps: OfficeDeps): vo
       throw error;
     }
   };
+
+  // Agentes ----------------------------------------------------------------------------
+
+  app.get('/api/agents', async () => ({ agents: listAgents(db, workspace) }));
+
+  app.put('/api/agents', async (request, reply) => {
+    const parsed = z.object({ agents: agentListSchema }).safeParse(request.body);
+    if (!parsed.success) return badRequest(reply, parsed.error);
+    const agents = saveAgents(db, workspace, parsed.data.agents, now());
+    deps.onRolesChanged();
+    return { agents };
+  });
+
+  app.put<{ Params: { id: string } }>('/api/roles/:id/agent', async (request, reply) => {
+    const parsed = z.object({ agent: z.string().nullable() }).safeParse(request.body);
+    if (!parsed.success) return badRequest(reply, parsed.error);
+    if (!assignAgent(db, workspace, request.params.id, parsed.data.agent, now()))
+      return notFound(reply, 'ese rol o ese agente');
+    deps.onRolesChanged();
+    return { role: getRole(db, workspace, request.params.id) };
+  });
 
   // Roles ----------------------------------------------------------------------------
 
