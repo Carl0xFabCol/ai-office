@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const apiEngines = ['openai', 'anthropic', 'openrouter', 'groq'] as const;
+export const apiEngines = ['openai', 'anthropic', 'gemini', 'openrouter', 'groq'] as const;
 export const checkCommands = [
   'npm test',
   'pnpm test',
@@ -20,6 +20,7 @@ export const engines = {
   claude: 'Claude Code · asistido',
   openai: 'OpenAI · API',
   anthropic: 'Anthropic · API',
+  gemini: 'Gemini · API',
   openrouter: 'OpenRouter · API',
   groq: 'Groq · API',
   human: 'Decisión humana',

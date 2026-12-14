@@ -14,6 +14,7 @@ export const formatUsd = (n: number) => usdFormat.format(n);
 const providers = new Map([
   ['anthropic', 'Anthropic'],
   ['openai', 'OpenAI'],
+  ['gemini', 'Gemini'],
   ['openrouter', 'OpenRouter'],
   ['groq', 'Groq'],
   ['codex', 'Codex · ChatGPT'],

@@ -42,9 +42,17 @@ evento, motivo de parada y consumo. Nunca imprime el texto de la respuesta.
 - **Codex.** Se puede seguir usando la cuenta de ChatGPT gestionada por el cliente oficial
   (`chat-gpt`) o una clave (`api-key`). El App Server nativo queda como respaldo.
 
+## Turnos reales
+
+| Agente | Cuenta                      | Resultado                                                                                                                                                                                                                                                                       |
+| ------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex  | ChatGPT del cliente oficial | Correcto sin llamar a `authenticate`. Fin `end_turn`, 14 903 tokens (3 505 de entrada, 11 392 en caché, 6 de salida) informados en `usage_update`. Modos `read-only`, `workspace-write`, `agent` y `agent-full-access`. Modelos con esfuerzo, por ejemplo `gpt-6.3-astra[high]` |
+| Claude | Clave de OpenRouter         | Pendiente. OpenRouter documenta `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, la clave en `ANTHROPIC_AUTH_TOKEN` y `ANTHROPIC_API_KEY` vacía. Solo garantiza compatibilidad con Anthropic como proveedor                                                                      |
+| Gemini | Clave de AI Studio          | Pendiente. Gemini CLI no admite OpenRouter oficialmente. La clave de Gemini ya se puede cargar en Ajustes → Conexiones                                                                                                                                                          |
+
 ## Pendiente de esta fase
 
-Los turnos reales necesitan las claves de Anthropic y de AI Studio y tienen coste. Cuando estén
-en Ajustes → Conexiones, repetir la sonda con `ACP_PROMPT` en cada agente y anotar aquí:
+Los turnos de Claude y Gemini se harán desde el servicio en la fase 1, con las claves cargadas en
+Ajustes → Conexiones, que viven solo en su memoria. Anotar aquí:
 eventos recibidos, consumo informado, cancelación a mitad de turno, peticiones de permiso y
 reanudación tras cerrar el proceso.

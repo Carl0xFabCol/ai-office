@@ -278,7 +278,7 @@ describe('Factoría', () => {
       )
       .toBe('done');
   });
-  it.each(['openai', 'anthropic', 'openrouter', 'groq'] as const)(
+  it.each(['openai', 'anthropic', 'gemini', 'openrouter', 'groq'] as const)(
     'no expone claves de %s y permite revocarlas',
     async (engine) => {
       const saved = await post('key', { engine, key: 'secreto-local' });
