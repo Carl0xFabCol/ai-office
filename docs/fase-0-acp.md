@@ -47,8 +47,8 @@ evento, motivo de parada y consumo. Nunca imprime el texto de la respuesta.
 | Agente | Cuenta                      | Resultado                                                                                                                                                                                                                                                                       |
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Codex  | ChatGPT del cliente oficial | Correcto sin llamar a `authenticate`. Fin `end_turn`, 14 903 tokens (3 505 de entrada, 11 392 en caché, 6 de salida) informados en `usage_update`. Modos `read-only`, `workspace-write`, `agent` y `agent-full-access`. Modelos con esfuerzo, por ejemplo `gpt-6.3-astra[high]` |
-| Claude | Clave de OpenRouter         | Pendiente. OpenRouter documenta `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, la clave en `ANTHROPIC_AUTH_TOKEN` y `ANTHROPIC_API_KEY` vacía. Solo garantiza compatibilidad con Anthropic como proveedor                                                                      |
-| Gemini | Clave de AI Studio          | Pendiente. Gemini CLI no admite OpenRouter oficialmente. La clave de Gemini ya se puede cargar en Ajustes → Conexiones                                                                                                                                                          |
+| Claude | Clave de OpenRouter         | Correcto desde la Factoría el 14 de diciembre con `anthropic/claude-haiku-5.5`: 731 tokens de salida, 24 855 de escritura en caché y 0,0037 USD informados por ACP. `ANTHROPIC_AUTH_TOKEN` cuenta como credencial que no es de suscripción                                      |
+| Gemini | Clave de AI Studio          | Correcto desde la Factoría con `gemini-3.5-flash-lite` y escritura activada: creó `README.md`. 33 914 tokens de entrada y 287 de salida, sin coste informado                                                                                                                    |
 
 ## Claves cargadas (pasos de texto, 14 de diciembre)
 
@@ -62,6 +62,11 @@ evento, motivo de parada y consumo. Nunca imprime el texto de la respuesta.
 
 Con el nivel gratuito de AI Studio, el rol de documentación debe empezar con un modelo Flash.
 Los mensajes de error ahora explican los códigos 401, 402, 403, 404, 429 y 5xx.
+
+## Observaciones de la entrega con tres agentes
+
+- La entrega «Prueba con tres agentes» completó plan (Claude), implementación (Codex), documentación (Gemini) y diferencias sin intervención.
+- Con los hooks de AI Office instalados en `~/.claude/settings.json`, el Claude Code del agente también envía su propia sesión por hooks y OpenTelemetry. El consumo aparece dos veces en Orquestación. Se resolverá en la fase 2.
 
 ## Pendiente de esta fase
 
