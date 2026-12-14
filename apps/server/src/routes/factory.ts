@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   createRun,
   apiEngines,
+  isApiEngine,
   missingKey,
   engines,
   deliverySchema,
@@ -27,6 +28,7 @@ import type { Db } from '../db/client.js';
 import { execute, local, type Keys } from '../adapters/factory.js';
 import { codex } from '../adapters/codex.js';
 import type { StartTelemetry } from '../adapters/telemetry.js';
+import type { SecretStore } from '../secrets.js';
 
 const action = z.object({
   id: z.uuid(),
@@ -55,9 +57,14 @@ export function registerFactory(
   guard: Guard,
   root: () => string,
   telemetry: StartTelemetry,
+  secrets: SecretStore,
 ) {
   const auth = { onRequest: guard };
   const keys: Keys = {};
+  for (const name of secrets.names()) {
+    const value = secrets.get(name);
+    if (value && isApiEngine(name)) keys[name] = value;
+  }
   const runs = new Map<string, Run>();
   const controllers = new Map<string, AbortController>();
   const folder = join(home, 'deliveries');
@@ -113,6 +120,7 @@ export function registerFactory(
       return {
         root: root(),
         keys: Object.keys(keys),
+        stored: secrets.persistent,
         ...(view === 'summary'
           ? { runs: ordered.map(summarizeRun), selected: run ? (runs.get(run) ?? null) : null }
           : { runs: ordered }),
@@ -122,7 +130,7 @@ export function registerFactory(
   );
   app.get('/api/factory/key', auth, async (_, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { keys: Object.keys(keys) };
+    return { keys: Object.keys(keys), stored: secrets.persistent };
   });
   app.post('/api/factory/key', auth, async (req, reply) => {
     const parsed = z
@@ -139,7 +147,15 @@ export function registerFactory(
     const { engine, key } = parsed.data;
     if (key) keys[engine] = key;
     else delete keys[engine];
-    return { ok: true, keys: Object.keys(keys) };
+    let stored = secrets.persistent;
+    try {
+      if (key) secrets.set(engine, key);
+      else secrets.delete(engine);
+    } catch {
+      // Sin llavero disponible, la clave sigue en memoria hasta cerrar el servicio.
+      stored = false;
+    }
+    return { ok: true, keys: Object.keys(keys), stored };
   });
   app.post('/api/factory/codex', auth, async (req, reply) => {
     const login = z.object({ login: z.boolean() }).parse(req.body).login;

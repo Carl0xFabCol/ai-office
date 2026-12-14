@@ -65,8 +65,8 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
 
 - **Privacidad**. Nunca se guarda el texto completo de prompts ni resultados en el registro
   de eventos. Los adaptadores generan un `summary` corto por reglas fijas y descartan el original.
-  Las definiciones de Factoría se guardan en `AI_OFFICE_HOME/deliveries`. Los resultados y las
-  claves de API solo viven en memoria. La conversación se lee del historial local al pedirla.
+  Las definiciones de Factoría se guardan en `AI_OFFICE_HOME/deliveries`. Los resultados solo viven en
+  memoria; las claves de API, en memoria y en el llavero del sistema (`src/secrets.ts`), nunca en SQLite. La conversación se lee del historial local al pedirla.
 - **Sin dependencias directas de Claude Code** fuera de su adaptador.
 - **Los hooks nunca bloquean a Claude Code:** responder rápido y configurarlos con
   `onFailure: "continue"`. Las aprobaciones de fase solo avisan. Solo las sesiones lanzadas

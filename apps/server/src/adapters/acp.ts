@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AcpEngine, ApiEngine, Step } from '@ai-office/shared';
@@ -37,8 +39,23 @@ function bin(pkg: string, path: string) {
 export function cleanEnv(source: NodeJS.ProcessEnv = process.env) {
   const env = { ...source };
   for (const k of Object.keys(env))
-    if (/KEY|SECRET|TOKEN|PASSWORD|ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_/i.test(k)) delete env[k];
+    if (
+      /KEY|SECRET|TOKEN|PASSWORD|ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_|^OTEL_|^CLAUDE_CODE_ENABLE_TELEMETRY$|^CLAUDE_CONFIG_DIR$/i.test(
+        k,
+      )
+    )
+      delete env[k];
   return env;
+}
+
+/**
+ * Configuración propia del agente de Claude: sin los hooks ni la telemetría del Claude Code
+ * del usuario (evita sesiones duplicadas) y sin su inicio de sesión de claude.ai.
+ */
+export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env) {
+  const dir = join(env.AI_OFFICE_HOME || join(homedir(), '.ai-office'), 'agents', 'claude');
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): AgentLaunch {
@@ -55,6 +72,7 @@ export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): 
       env.ANTHROPIC_API_KEY = '';
     } else throw new Error('Añade una clave de Anthropic u OpenRouter en Ajustes → Conexiones.');
     if (model) env.ANTHROPIC_MODEL = model;
+    env.CLAUDE_CONFIG_DIR = claudeConfigDir();
     return {
       file: process.execPath,
       args: [bin('@agentclientprotocol/claude-agent-acp', 'dist/index.js')],

@@ -282,9 +282,10 @@ describe('Factoría', () => {
     'no expone claves de %s y permite revocarlas',
     async (engine) => {
       const saved = await post('key', { engine, key: 'secreto-local' });
-      expect(saved.json()).toEqual({ ok: true, keys: [engine] });
+      expect(saved.json()).toEqual({ ok: true, keys: [engine], stored: false });
       expect((await app.inject({ url: '/api/factory/key', headers })).json()).toEqual({
         keys: [engine],
+        stored: false,
       });
       const info = await app.inject({ url: '/api/factory', headers });
       expect(info.body).not.toContain('secreto-local');
