@@ -13,6 +13,24 @@ import {
 const sample = generateSampleEvents();
 
 describe('estado en vivo', () => {
+  it('mantiene el proveedor y actualiza el modelo al recibir el resultado del ejecutor', () => {
+    const start = {
+      ...sample[0]!,
+      source: 'executor' as const,
+      provider: 'openrouter',
+      kind: 'session.started' as const,
+      model: 'alias',
+    };
+    const state = applyEvents(emptyState, [
+      start,
+      { ...start, kind: 'session.ended', model: 'resuelto', id: 'fin' },
+    ]);
+    expect(state.sessions[start.session]).toMatchObject({
+      provider: 'openrouter',
+      model: 'resuelto',
+    });
+  });
+
   it('construye sesión y agentes a partir de los eventos', () => {
     const state = applyEvents(emptyState, sample);
     const session = state.sessions['sample-session']!;

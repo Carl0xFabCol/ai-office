@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Activity as ViewActivity, lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Bot,
@@ -9,20 +9,17 @@ import {
   Wallet,
   TriangleExclamationPoint,
 } from 'lucide-react';
-import { Guide } from './views/Guide.js';
-import { Orchestration } from './views/Orchestration.js';
+import { Factory } from './views/Factory.js';
 import { Pipeline } from './views/Pipeline.js';
-import { Projects } from './views/Projects.js';
 import { Roles } from './views/Roles.js';
 import { Sessions } from './views/Sessions.js';
-import { Settings } from './views/Settings.js';
 import { useBudgetNotifications } from './live/budget.js';
 import { demoSettings, serverSettings } from './live/settings.js';
 import { Tasks } from './views/Tasks.js';
 import { Usage } from './views/Usage.js';
 import { EmptyState } from './components/EmptyState.js';
 import { OfflineBanner } from './components/OfflineBanner.js';
-import { formatTokens, formatUsd, projectName } from './live/format.js';
+import { formatTokens, formatUsd, projectName, providerLabel } from './live/format.js';
 import { demoControl, serverControl } from './live/control.js';
 import { demoHistory, serverHistory } from './live/history.js';
 import { knownProjects, latestSessionId, projectPhases } from './live/state.js';
@@ -31,6 +28,12 @@ import { useNow } from './live/useNow.js';
 import { GUIDE, ICON, NAV, NAV_BY_ID, type NavItem, type View } from './nav.js';
 
 export type Theme = 'dark' | 'light';
+const Guide = lazy(() => import('./views/Guide.js').then((m) => ({ default: m.Guide })));
+const Projects = lazy(() => import('./views/Projects.js').then((m) => ({ default: m.Projects })));
+const Settings = lazy(() => import('./views/Settings.js').then((m) => ({ default: m.Settings })));
+const Orchestration = lazy(() =>
+  import('./views/Orchestration.js').then((m) => ({ default: m.Orchestration })),
+);
 const CONNECTION: Record<Connection, { label: string; className: string }> = {
   live: { label: 'En vivo', className: 'pill pill-ok' },
   connecting: { label: 'Conectando', className: 'pill pill-neutral' },
@@ -50,7 +53,7 @@ const control = isDemo ? demoControl : serverControl;
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [view, setView] = useState<View>('orchestration');
+  const [view, setView] = useState<View>('factory');
   const [chosenSession, setChosenSession] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [chosenProject, setChosenProject] = useState<string | null>(null);
@@ -116,7 +119,7 @@ export function App() {
           <span className="brand-mark" aria-hidden>
             <Bot size={16} strokeWidth={1.75} />
           </span>
-          AI Office
+          AI Office V2
         </div>
         {NAV.map((item) => (
           <NavButton key={item.id} item={item} current={view} onSelect={setView} />
@@ -153,7 +156,9 @@ export function App() {
       </nav>
       <div className="main">
         <header className="header">
-          {sessions.length > 0 ? (
+          {view === 'factory' ? (
+            <strong>Espacio de desarrollo</strong>
+          ) : sessions.length > 0 ? (
             <label className="session-picker">
               <span className="muted">Sesión</span>
               <select
@@ -166,7 +171,7 @@ export function App() {
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {projectName(s.project)} · {s.id.slice(0, 8)}
+                    {projectName(s.project)} · {providerLabel(s.provider)} · {s.id.slice(0, 8)}
                     {s.endedAt ? ' (terminada)' : ''}
                   </option>
                 ))}
@@ -175,7 +180,7 @@ export function App() {
           ) : (
             <span className="muted">Sin sesiones</span>
           )}
-          {session && (
+          {view !== 'factory' && session && (
             <span className="totals">
               <span>
                 <Activity {...ICON} size={14} aria-hidden />
@@ -220,75 +225,95 @@ export function App() {
           </button>
         </header>
         {connection === 'offline' && <OfflineBanner onRetry={reconnect} />}
-        <main className="content" key={view}>
-          {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
-          {view === 'projects' ? (
-            <Projects
-              history={history}
-              control={control}
-              controlState={state.control}
-              conversationTicks={state.conversationTicks}
-              roles={state.roles}
-              project={browseProject}
-              sessionId={browseSession}
-              onProject={browseTo}
-              onSession={setBrowseSession}
-              onOpenSettings={() => setView('settings')}
-              now={now}
-            />
-          ) : view === 'guide' ? (
-            <Guide demo={isDemo} onNavigate={setView} />
-          ) : view === 'settings' ? (
-            <Settings
-              theme={theme}
-              onTheme={setTheme}
+        {/* Conservar el borrador en memoria y suspender sus efectos al cambiar de sección. */}
+        <ViewActivity mode={view === 'factory' ? 'visible' : 'hidden'}>
+          <main className="content">
+            <PageTitle item={NAV_BY_ID.factory} />
+            <Factory
               demo={isDemo}
-              history={history}
-              settings={isDemo ? demoSettings : serverSettings}
-              budget={state.budget}
-            />
-          ) : view === 'roles' ? (
-            <Roles
-              roles={state.roles}
-              project={project}
               projects={knownProjects(state)}
-              onProject={setChosenProject}
-              actions={actions}
+              openClaude={(path) => {
+                setBrowseProject(path);
+                setBrowseSession(null);
+                setView('projects');
+              }}
             />
-          ) : view === 'pipeline' ? (
-            <Pipeline
-              project={project}
-              projects={knownProjects(state)}
-              onProject={setChosenProject}
-              phases={phases}
-              actions={actions}
-            />
-          ) : view === 'tasks' ? (
-            <Tasks tasks={state.tasks} phases={state.phases} project={project} now={now} />
-          ) : !sessionId ? (
-            <EmptyState offline={connection === 'offline'} onGuide={() => setView('guide')} />
-          ) : view === 'orchestration' ? (
-            <Orchestration
-              state={state}
-              sessionId={sessionId}
-              selectedAgent={selectedAgent}
-              onSelectAgent={setSelectedAgent}
-              onOpenPipeline={() => setView('pipeline')}
-              onApprovePhase={approvePhase}
-              now={now}
-            />
-          ) : view === 'sessions' ? (
-            <Sessions
-              state={state}
-              selectedId={sessionId}
-              onOpen={openSession}
-              onConversation={openConversation}
-              now={now}
-            />
-          ) : (
-            <Usage state={state} sessionId={sessionId} onOpenSession={openSession} />
-          )}
-        </main>
+          </main>
+        </ViewActivity>
+        {view !== 'factory' && (
+          <main className="content" key={view}>
+            {view !== 'guide' && <PageTitle item={NAV_BY_ID[view]} />}
+            <Suspense fallback={<p role="status">Cargando sección…</p>}>
+              {view === 'projects' ? (
+                <Projects
+                  demo={isDemo}
+                  history={history}
+                  control={control}
+                  controlState={state.control}
+                  conversationTicks={state.conversationTicks}
+                  roles={state.roles}
+                  project={browseProject}
+                  sessionId={browseSession}
+                  onProject={browseTo}
+                  onSession={setBrowseSession}
+                  onOpenSettings={() => setView('settings')}
+                  now={now}
+                />
+              ) : view === 'guide' ? (
+                <Guide demo={isDemo} onNavigate={setView} />
+              ) : view === 'settings' ? (
+                <Settings
+                  theme={theme}
+                  onTheme={setTheme}
+                  demo={isDemo}
+                  history={history}
+                  settings={isDemo ? demoSettings : serverSettings}
+                  budget={state.budget}
+                />
+              ) : view === 'roles' ? (
+                <Roles
+                  roles={state.roles}
+                  project={project}
+                  projects={knownProjects(state)}
+                  onProject={setChosenProject}
+                  actions={actions}
+                />
+              ) : view === 'pipeline' ? (
+                <Pipeline
+                  project={project}
+                  projects={knownProjects(state)}
+                  onProject={setChosenProject}
+                  phases={phases}
+                  actions={actions}
+                />
+              ) : view === 'tasks' ? (
+                <Tasks tasks={state.tasks} phases={state.phases} project={project} now={now} />
+              ) : !sessionId ? (
+                <EmptyState offline={connection === 'offline'} onGuide={() => setView('guide')} />
+              ) : view === 'orchestration' ? (
+                <Orchestration
+                  state={state}
+                  sessionId={sessionId}
+                  selectedAgent={selectedAgent}
+                  onSelectAgent={setSelectedAgent}
+                  onOpenPipeline={() => setView('pipeline')}
+                  onApprovePhase={approvePhase}
+                  now={now}
+                />
+              ) : view === 'sessions' ? (
+                <Sessions
+                  state={state}
+                  selectedId={sessionId}
+                  onOpen={openSession}
+                  onConversation={openConversation}
+                  now={now}
+                />
+              ) : (
+                <Usage state={state} sessionId={sessionId} onOpenSession={openSession} />
+              )}
+            </Suspense>
+          </main>
+        )}
       </div>
     </div>
   );

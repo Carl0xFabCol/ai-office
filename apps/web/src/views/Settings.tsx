@@ -5,6 +5,7 @@ import type { Theme } from '../App.js';
 import type { HistoryClient } from '../live/history.js';
 import type { SettingsClient } from '../live/settings.js';
 import { ICON } from '../nav.js';
+import { Connections } from './Connections.js';
 import { BudgetPanel, DesktopPanel, ImportPanel, ServicePanel } from './SettingsPanels.js';
 
 interface Props {
@@ -20,6 +21,7 @@ export function Settings({ theme, onTheme, demo, history, settings, budget }: Pr
   return (
     <div className="settings">
       <ServicePanel client={settings} />
+      <Connections demo={demo} />
       <BudgetPanel
         key={`${budget.limits.dailyUsd}-${budget.limits.sessionUsd}`}
         client={settings}

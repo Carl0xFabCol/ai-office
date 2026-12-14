@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -135,9 +135,21 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.close();
   opened.close();
+  rmSync(claudeDir, { recursive: true, force: true });
+  rmSync(webDir, { recursive: true, force: true });
 });
 
 describe('origen de la app de escritorio', () => {
+  it('publica la misma versión en el servicio, el escritorio y el instalador', async () => {
+    const desktop = (file: string) =>
+      readFileSync(new URL('../../desktop/' + file, import.meta.url), 'utf8');
+    const { version } = JSON.parse(desktop('package.json'));
+    expect(JSON.parse(desktop('src-tauri/tauri.conf.json')).version).toBe(version);
+    expect(desktop('src-tauri/Cargo.toml')).toContain(`version = "${version}"`);
+    const health = await app.inject({ url: '/health', headers: local });
+    expect(health.json()).toEqual({ status: 'ok', version });
+  });
+
   const withOrigin = (origin: string) =>
     app.inject({ method: 'GET', url: '/health', headers: { ...local, origin } });
 

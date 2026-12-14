@@ -5,7 +5,7 @@
 //
 // No incluye el Claude Code que trae el Agent SDK (cientos de MB): la app usa el que tienes
 // instalado (AI_OFFICE_CLAUDE_PATH=auto).
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
   cpSync,
@@ -22,18 +22,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..');
 const out = resolve(here, '..', 'src-tauri', 'resources');
 
-// Por la shell para encontrar pnpm también en Windows (pnpm.cmd); rutas entre comillas.
-const quote = (arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg);
-const run = (args, cwd = root) => {
-  const line = ['pnpm', ...args].map(quote).join(' ');
-  console.log(`> ${line}`);
-  execSync(line, { cwd, stdio: 'inherit' });
+// Usar la misma instalación de pnpm que lanzó el script, incluso en Windows.
+const pnpm = process.env.npm_execpath;
+if (!pnpm) throw new Error('Ejecuta pnpm --filter @ai-office/desktop prepare:resources');
+const run = (args) => {
+  console.log('> pnpm', ...args);
+  const js = /\.[cm]?js$/i.test(pnpm);
+  execFileSync(js ? process.execPath : pnpm, js ? [pnpm, ...args] : args, {
+    cwd: root,
+    stdio: 'inherit',
+  });
 };
+
+run(['--filter', '@ai-office/web', '--filter', '@ai-office/server', 'build']);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-
-run(['--filter', '@ai-office/web', '--filter', '@ai-office/server', 'build']);
 
 // Dependencias planas (node-linker=hoisted): el empaquetador de Tauri no sigue enlaces.
 run([
@@ -47,18 +51,13 @@ run([
 ]);
 
 const server = join(out, 'server');
-for (const extra of [
-  'src',
-  'test',
-  'tsconfig.json',
-  'tsup.config.ts',
-  'vitest.config.ts',
-  'drizzle.config.ts',
-]) {
-  rmSync(join(server, extra), { recursive: true, force: true });
-}
-
+// pnpm puede duplicar los lanzadores .bin de un despliegue dentro del monorepo.
+rmSync(join(server, 'apps'), { recursive: true, force: true });
+// La CLI se usa desde el repositorio. Tauri configura los hooks desde Ajustes.
+rmSync(join(server, 'dist', 'setup.js'), { force: true });
 const modules = join(server, 'node_modules');
+// tsup ya incorpora shared en el servicio. No distribuir otra copia en TypeScript.
+rmSync(join(modules, '@ai-office', 'shared'), { recursive: true, force: true });
 // Claude Code empaquetado por el SDK (uno por plataforma): se usa el instalado.
 const anthropic = join(modules, '@anthropic-ai');
 if (existsSync(anthropic)) {
@@ -69,11 +68,19 @@ if (existsSync(anthropic)) {
   }
 }
 // Binarios precompilados de better-sqlite3 para otras plataformas.
-const prebuilds = join(modules, 'better-sqlite3', 'prebuilds');
+const sqlite = join(modules, 'better-sqlite3');
+const prebuilds = join(sqlite, 'prebuilds');
+for (const name of ['src', 'deps', 'binding.gyp']) {
+  rmSync(join(sqlite, name), { recursive: true, force: true });
+}
 if (existsSync(prebuilds)) {
   const own = `${process.platform}-${process.arch}`;
   for (const name of readdirSync(prebuilds)) {
-    if (!name.startsWith(own)) rmSync(join(prebuilds, name), { recursive: true, force: true });
+    if (
+      name !== own + '.node' &&
+      !(process.platform === 'linux' && name === `linuxmusl-${process.arch}.node`)
+    )
+      rmSync(join(prebuilds, name), { recursive: true, force: true });
   }
 }
 

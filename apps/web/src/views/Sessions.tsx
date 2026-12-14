@@ -1,5 +1,5 @@
 import { Hourglass, Layers, MessagesSquare } from 'lucide-react';
-import { formatTokens, formatUsd, projectName, timeAgo } from '../live/format.js';
+import { formatTokens, formatUsd, projectName, providerLabel, timeAgo } from '../live/format.js';
 import type { LiveState } from '../live/state.js';
 import { ICON } from '../nav.js';
 
@@ -28,7 +28,7 @@ export function Sessions({ state, selectedId, onOpen, onConversation, now }: Pro
             <th>Proyecto</th>
             <th>Estado</th>
             <th>Agentes</th>
-            <th>Modelo</th>
+            <th>Proveedor y modelo</th>
             <th className="num">Tokens</th>
             <th className="num">Coste</th>
             <th>Última actividad</th>
@@ -66,12 +66,15 @@ export function Sessions({ state, selectedId, onOpen, onConversation, now }: Pro
                   {agents.length}
                   {working > 0 && <span className="ok"> · {working} trabajando</span>}
                 </td>
-                <td className="muted">{s.model ?? '—'}</td>
+                <td>
+                  {providerLabel(s.provider)}
+                  <div className="muted small">{s.model ?? '—'}</div>
+                </td>
                 <td className="num">{formatTokens(s.tokensIn + s.tokensOut)}</td>
                 <td className="num">{formatUsd(s.usd)}</td>
                 <td className="muted">{timeAgo(s.lastEventAt, now)}</td>
                 <td>
-                  {s.project !== 'desconocido' && (
+                  {s.project !== 'desconocido' && !s.id.endsWith('-exec') && (
                     <button
                       type="button"
                       className="button button-sm button-ghost"

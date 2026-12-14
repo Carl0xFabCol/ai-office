@@ -18,30 +18,29 @@ interface Props {
 
 const STEPS: { title: string; body: ReactNode }[] = [
   {
-    title: 'Arranca el servicio',
+    title: 'Prepara una entrega',
     body: (
       <>
-        En la carpeta de AI Office ejecuta <code>pnpm dev</code>. El servicio solo escucha en tu
-        ordenador (<code>127.0.0.1</code>) y la interfaz se reconecta sola si se reinicia.
+        Abre Factoría y elige «Desde cero» para empezar sin cuentas externas. Indica una carpeta, el
+        objetivo y los criterios de aceptación. Simula el flujo antes de crear la entrega.
       </>
     ),
   },
   {
-    title: 'Conecta Claude Code una vez',
+    title: 'Elige cómo trabajar',
     body: (
       <>
-        Ejecuta <code>pnpm hooks:install</code>. Añade los hooks y la telemetría a tu configuración
-        de usuario de Claude Code y guarda antes una copia de seguridad. Para quitarlos:{' '}
-        <code>pnpm hooks:uninstall</code>.
+        Puedes combinar decisiones humanas, pruebas locales, Git, Codex y Claude Code. En Ajustes
+        encontrarás las conexiones y las claves de los proveedores por API.
       </>
     ),
   },
   {
-    title: 'Abre una sesión de Claude Code',
+    title: 'Avanza paso a paso',
     body: (
       <>
-        En cualquier proyecto. Las sesiones que ya estaban abiertas no envían eventos: hay que
-        empezar una nueva después de instalar los hooks.
+        Revisa el contexto antes de enviarlo. Si eliges «Automatizar», los resultados pueden pasar
+        entre proveedores hasta que haga falta tu intervención.
       </>
     ),
   },
@@ -49,8 +48,8 @@ const STEPS: { title: string; body: ReactNode }[] = [
     title: 'Mira el trabajo en vivo',
     body: (
       <>
-        La sesión con actividad más reciente aparece sola en Orquestación. Cambia de sesión con el
-        selector de la barra superior.
+        Abre Orquestación para ver la sesión más reciente. Para observar Claude Code, instala los
+        hooks en Ajustes y abre una sesión nueva.
       </>
     ),
   },
@@ -58,8 +57,13 @@ const STEPS: { title: string; body: ReactNode }[] = [
 
 const SECTIONS: { id: View; what: string; how: string }[] = [
   {
+    id: 'factory',
+    what: 'Diseña flujos de trabajo y sigue las entregas por proyecto y estado.',
+    how: 'Usa «Nueva entrega» o duplica una existente. Puedes cambiar de sección sin perder el borrador mientras mantengas la ventana abierta y no la recargues.',
+  },
+  {
     id: 'projects',
-    what: 'Tus carpetas de proyecto: las que ya tienen sesiones de Claude Code y las subcarpetas de la carpeta de proyectos. Dentro de cada una, sus sesiones pasadas y abiertas, y la conversación completa de cada sesión.',
+    what: 'Tus entregas, carpetas y sesiones. En «Activar imagen» puedes elegir una entrega, las fases del pipeline o las tareas. Cada hito completado revela una parte de la imagen. También puedes activarla al crear una entrega.',
     how: 'Pulsa un proyecto para ver sus sesiones y una sesión para leer la conversación. «Nueva sesión» lanza Claude Code en el proyecto con un rol, un modelo y un modo de permisos. Escribe abajo para seguir una sesión: si está cerrada se reanuda, y si está abierta en otra ventana se escribe en una copia. Las herramientas que piden permiso aparecen en ámbar con Permitir y Denegar.',
   },
   {
@@ -94,7 +98,7 @@ const SECTIONS: { id: View; what: string; how: string }[] = [
   },
   {
     id: 'settings',
-    what: 'La carpeta de proyectos, el tema claro u oscuro, los comandos para conectar Claude Code y el acceso a la demostración.',
+    what: 'Configura conexiones, claves de API y el modelo para las imágenes de progreso. También puedes cambiar la carpeta de proyectos, el tema y el acceso a la demostración.',
     how: 'El tema también se cambia con el botón del sol o la luna de la barra superior.',
   },
 ];
@@ -142,7 +146,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: '¿Qué guarda AI Office?',
-    a: 'Resúmenes cortos de cada paso y los números de consumo, en una base SQLite de tu carpeta de usuario (~/.ai-office). Nunca el texto completo de prompts ni resultados.',
+    a: 'En ~/.ai-office se guardan los resúmenes y el consumo en SQLite, las definiciones de entrega en deliveries y las imágenes en art. Los resultados de la Factoría y las claves de API se mantienen en memoria hasta cerrar el servicio.',
   },
 ];
 
@@ -155,11 +159,11 @@ export function Guide({ demo, onNavigate }: Props) {
           <BookOpen size={22} strokeWidth={1.5} />
         </span>
         <div>
-          <h1>Cómo se usa AI Office</h1>
+          <h1>Cómo se usa AI Office V2</h1>
           <p className="muted">
-            AI Office muestra en tiempo real lo que hacen tus sesiones de Claude Code: qué agentes
-            trabajan, quién lanzó a quién, en qué fase está el proyecto, qué tareas quedan y cuánto
-            cuesta. Todo ocurre en tu ordenador.
+            Organiza entregas, revisa cambios y sigue el trabajo y el consumo de tus agentes. El
+            servicio se ejecuta en tu ordenador. Los proveedores externos reciben el contexto de los
+            pasos que autorices.
           </p>
         </div>
       </section>
@@ -273,7 +277,10 @@ export function Guide({ demo, onNavigate }: Props) {
           <ul className="guide-list">
             <li>El servicio solo acepta conexiones de tu propio ordenador.</li>
             <li>Los eventos llevan un token local guardado en ~/.ai-office/token.</li>
-            <li>De cada paso se guarda un resumen corto; el texto completo se descarta.</li>
+            <li>El registro de eventos guarda resúmenes de los pasos y cifras de consumo.</li>
+            <li>
+              Las definiciones locales incluyen el objetivo, los criterios y las instrucciones.
+            </li>
             <li>
               Las conversaciones de Proyectos se leen del historial de Claude Code al abrirlas y no
               se copian a la base de datos de AI Office.

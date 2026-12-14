@@ -6,7 +6,7 @@ import { AgentDetail } from '../components/AgentDetail.js';
 import { AgentMap } from '../components/AgentMap.js';
 import { OutputLog } from '../components/OutputLog.js';
 import { PipelineStrip } from '../components/PipelineStrip.js';
-import { agentLabel } from '../live/format.js';
+import { agentLabel, providerLabel } from '../live/format.js';
 import { ICON } from '../nav.js';
 import { projectPhases, type LiveState } from '../live/state.js';
 
@@ -55,6 +55,14 @@ export function Orchestration({
         <header className="panel-head">
           <Network {...ICON} className="panel-icon" aria-hidden />
           <h2>Mapa de agentes</h2>
+          {session && (
+            <span className="pill pill-neutral">Proveedor · {providerLabel(session.provider)}</span>
+          )}
+          {session?.model && (
+            <span className="muted" style={{ overflowWrap: 'anywhere' }}>
+              {session.model}
+            </span>
+          )}
           <span className="muted">
             {agents.filter((a) => a.status === 'active').length} trabajando · {agents.length} en
             total

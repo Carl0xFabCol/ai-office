@@ -137,8 +137,9 @@ export function applyEvent(state: LiveState, event: AgentEvent, countUsage = tru
   };
   if (event.kind === 'session.started') {
     session.endedAt = null;
-    if (event.model) session.model = event.model;
   }
+  if ((event.kind === 'session.started' || event.source === 'executor') && event.model)
+    session.model = event.model;
   if (event.kind === 'session.ended') session.endedAt = event.ts;
   // Los avisos del pipeline se muestran desde las fases; no son un permiso de Claude Code.
   if (event.kind === 'approval.requested' && event.source !== 'pipeline') {

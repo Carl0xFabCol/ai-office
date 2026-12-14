@@ -1,5 +1,16 @@
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+export const factoryRuns = sqliteTable(
+  'factory_runs',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    state: text('state').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
 /**
  * Todas las tablas llevan `workspace_id`, aunque de momento solo exista `local`.
  * Solo se guardan resúmenes y números: nunca el texto de prompts ni resultados.

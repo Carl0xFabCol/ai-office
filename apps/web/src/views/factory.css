@@ -1,0 +1,230 @@
+.fx {
+  max-width: 1360px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  --accent: var(--ok-fg);
+  overflow-wrap: anywhere;
+}
+.fx .fx-bar,
+.fx .fx-check,
+.fx button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fx .fx-bar h2 {
+  margin-right: auto;
+}
+.fx .fx-nav {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+.fx button,
+.fx input,
+.fx select,
+.fx textarea {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.fx button {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+  justify-content: center;
+  transition: background 0.12s;
+}
+.fx button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fx button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--text3);
+}
+.fx button[aria-pressed='true'],
+.fx button.fx-primary:hover:not(:disabled) {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--accent);
+}
+.fx button.fx-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--bg);
+  font-weight: 650;
+}
+.fx label,
+.fx aside,
+.fx-box,
+.fx .fx-empty button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.fx label,
+.fx small {
+  font-size: 12px;
+  color: var(--text2);
+}
+.fx small {
+  display: block;
+  font-weight: 400;
+}
+.fx textarea,
+.fx input {
+  font-size: 14px;
+  resize: vertical;
+  line-height: 1.55;
+}
+.fx .fx-check {
+  flex-direction: row;
+}
+.fx [role='alert'] {
+  padding: 12px;
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  border-radius: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+.fx .fx-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 14px;
+}
+.connections .fx-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.fx .fx-box,
+.fx .fx-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 20px;
+  border-radius: 12px;
+  gap: 16px;
+}
+.fx .fx-card {
+  justify-content: flex-start;
+  text-align: left;
+}
+.fx-card div {
+  flex: 1;
+  min-width: 180px;
+}
+.fx-progress {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+}
+.fx-run-status {
+  min-width: 6.5em;
+  text-align: right;
+}
+.fx .fx-bar input[type='search'] {
+  flex: 1 1 180px;
+  max-width: 320px;
+}
+.fx .fx-bar select {
+  max-width: min(100%, 320px);
+  text-overflow: ellipsis;
+}
+.fx progress,
+.fx input[type='checkbox'] {
+  accent-color: var(--ok);
+}
+.fx .fx-empty {
+  padding: clamp(20px, 4vw, 56px);
+  background: radial-gradient(ellipse at top left, var(--ok-bg), transparent 72%), var(--panel);
+}
+.fx-empty > svg,
+.fx-empty button svg {
+  color: var(--accent);
+}
+.fx-empty h1 {
+  font-size: 26px;
+}
+.fx .fx-empty button {
+  padding: 20px;
+  text-align: left;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+.fx .fx-empty strong {
+  font-size: 15px;
+}
+.fx .fx-split {
+  display: grid;
+  grid-template-columns: minmax(190px, 24%) minmax(0, 1fr);
+  gap: 16px;
+}
+.fx aside button {
+  justify-content: space-between;
+  text-align: left;
+}
+.fx .fx-graph {
+  height: 245px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.fx .fx-node {
+  width: 172px;
+  box-shadow: none;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.fx .fx-node.selected,
+.fx .fx-node.running {
+  outline: 2px solid var(--ok);
+}
+.fx .fx-node.done {
+  background: var(--ok-bg);
+}
+.fx .fx-node.failed {
+  background: var(--danger-bg);
+}
+.fx .react-flow__handle {
+  width: 11px;
+  height: 11px;
+  background: var(--ok);
+}
+.fx .react-flow__controls button {
+  padding: 5px;
+  border-radius: 2px;
+  fill: currentColor;
+}
+.fx .react-flow__edge-path {
+  stroke: var(--text3);
+}
+.fx pre {
+  white-space: pre-wrap;
+  max-height: 420px;
+  overflow: auto;
+}
+@media (max-width: 950px) {
+  .fx .fx-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fx aside {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
