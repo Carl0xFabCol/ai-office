@@ -232,6 +232,7 @@ export function App() {
             <Factory
               demo={isDemo}
               projects={knownProjects(state)}
+              roles={state.roles}
               openClaude={(path) => {
                 setBrowseProject(path);
                 setBrowseSession(null);

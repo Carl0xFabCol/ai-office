@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { flowSchema, missingKey, step } from '@ai-office/shared';
-import { agentLaunch, cleanEnv, decide, runAgent, type AgentLaunch } from '../src/adapters/acp.js';
+import {
+  agentLaunch,
+  cleanEnv,
+  decide,
+  openRouterModel,
+  runAgent,
+  type AgentLaunch,
+} from '../src/adapters/acp.js';
 import { normalizeUsage } from '../src/adapters/telemetry.js';
 
 const fake = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
@@ -68,6 +75,12 @@ describe('Agentes ACP', () => {
     setTimeout(() => controller.abort(), 500);
     await expect(running).rejects.toThrow('Turno interrumpido');
   });
+  it('traduce los modelos de Claude al formato de OpenRouter', () => {
+    expect(openRouterModel('claude-sonnet-5-5')).toBe('anthropic/claude-sonnet-5.5');
+    expect(openRouterModel('claude-opus-5')).toBe('anthropic/claude-opus-5');
+    expect(openRouterModel('anthropic/claude-haiku-5.5')).toBe('anthropic/claude-haiku-5.5');
+    expect(openRouterModel('')).toBe('');
+  });
   it('pasa a cada agente solo la clave de su proveedor', () => {
     const before = { ...process.env };
     process.env.OTRA_API_KEY = 'secreta';
@@ -101,6 +114,12 @@ describe('Agentes ACP', () => {
         ANTHROPIC_MODEL: 'claude-sonnet-5-5',
       });
       expect(direct.env.ANTHROPIC_BASE_URL).toBeUndefined();
+      const named = agentLaunch({
+        engine: 'claude-agent',
+        step: { ...s, model: 'claude-opus-5-5' },
+        keys: { openrouter: 'or' },
+      });
+      expect(named.env.ANTHROPIC_MODEL).toBe('anthropic/claude-opus-5.5');
       const gemini = agentLaunch({
         engine: 'gemini-cli',
         step: { ...step('g', 'Docs', 'gemini-cli'), model: 'gemini-3.5-flash-lite' },

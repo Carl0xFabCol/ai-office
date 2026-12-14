@@ -1,4 +1,4 @@
-import type { PhaseInput, RoleInput } from '@ai-office/shared';
+import { DEFAULT_AGENTS, type Agent, type PhaseInput, type RoleInput } from '@ai-office/shared';
 import { advanceAll, evaluateAll, localPipeline, localRoles } from './pipeline.js';
 import type { LiveState } from './state.js';
 
@@ -22,6 +22,9 @@ export interface OfficeActions {
   roleFiles(project: string): Promise<RoleFileStatus[]>;
   writeRoleFiles(project: string): Promise<string[]>;
   importRole(id: string, project: string): Promise<void>;
+  listAgents(): Promise<Agent[]>;
+  saveAgents(agents: Agent[]): Promise<Agent[]>;
+  assignAgent(role: string, agent: string | null): Promise<void>;
   createDefaultPipeline(project: string): Promise<void>;
   createPhase(project: string, input: PhaseInput): Promise<void>;
   updatePhase(id: string, input: PhaseInput): Promise<void>;
@@ -64,6 +67,15 @@ export const serverActions: OfficeActions = {
   async importRole(id, project) {
     await call('POST', `/api/roles/${id}/import`, { project });
   },
+  async listAgents() {
+    return (await call<{ agents: Agent[] }>('GET', '/api/agents')).agents;
+  },
+  async saveAgents(agents) {
+    return (await call<{ agents: Agent[] }>('PUT', '/api/agents', { agents })).agents;
+  },
+  async assignAgent(role, agent) {
+    await call('PUT', `/api/roles/${role}/agent`, { agent });
+  },
   async createDefaultPipeline(project) {
     await call('POST', '/api/phases/default', { project });
   },
@@ -95,6 +107,7 @@ export function demoActions(setState: SetState): OfficeActions {
   const unavailable = () =>
     Promise.reject(new Error('En la demostración no se leen ni escriben archivos'));
   const strip = (s: LiveState) => s.phases.map(localPipeline.strip);
+  let agents = DEFAULT_AGENTS;
 
   return {
     canUseFiles: false,
@@ -113,6 +126,18 @@ export function demoActions(setState: SetState): OfficeActions {
     roleFiles: unavailable,
     writeRoleFiles: unavailable,
     importRole: unavailable,
+    async listAgents() {
+      return agents;
+    },
+    async saveAgents(list) {
+      agents = list;
+      const ids = new Set(list.map((a) => a.id));
+      roles((s) => s.roles.map((r) => (r.agent && !ids.has(r.agent) ? { ...r, agent: null } : r)));
+      return agents;
+    },
+    async assignAgent(role, agent) {
+      roles((s) => localRoles.assign(s.roles, role, agent, now()));
+    },
     async createDefaultPipeline(project) {
       phases((s) => localPipeline.createDefault(s.phases, project, now()));
     },

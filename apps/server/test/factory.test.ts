@@ -307,6 +307,65 @@ describe('Factoría', () => {
     expect(current.automatic).toBe(false);
     expect(current.states.review).toEqual({ status: 'pending', count: 0 });
   });
+  it('ejecuta los pasos de rol con el agente asignado y sus instrucciones', async () => {
+    const office = (method: 'GET' | 'PUT', url: string, payload?: object) =>
+      app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+    const agents = (await office('GET', '/api/agents')).json().agents;
+    expect(agents.map((a: { id: string }) => a.id)).toContain('claude-sonnet');
+    const qa = (await office('GET', '/api/roles'))
+      .json()
+      .roles.find((r: { id: string }) => r.id === 'qa');
+    expect(qa.agent).toBe('claude-sonnet');
+    const review = { ...step('review', 'Revisión', 'role'), role: 'qa' };
+    expect(
+      flowSchema.safeParse({ name: 'Rol', parallel: 1, steps: [{ ...review, role: undefined }] })
+        .success,
+    ).toBe(false);
+    const run = await create([review]);
+    // El agente de Claude necesita una clave de Anthropic u OpenRouter.
+    expect((await act(run, 'start', 'review')).json().error).toContain('Claude');
+    await office('PUT', '/api/roles/qa/agent', { agent: null });
+    expect((await act(run, 'start', 'review')).json().error).toContain('Asigna un agente');
+    expect((await office('PUT', '/api/roles/qa/agent', { agent: 'no-existe' })).statusCode).toBe(
+      404,
+    );
+    const api = { id: 'revisor', name: 'Revisor', engine: 'openai', model: 'modelo-api' };
+    const saved = await office('PUT', '/api/agents', { agents: [...agents, api] });
+    expect(saved.statusCode).toBe(200);
+    await office('PUT', '/api/roles/qa/agent', { agent: 'revisor' });
+    const writer = await create([{ ...review, write: true }]);
+    expect((await act(writer, 'start', 'review')).json().error).toContain('no puede editar');
+    const fetchChat = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        choices: [{ message: { content: 'Revisado' } }],
+        usage: { prompt_tokens: 3, completion_tokens: 2 },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchChat);
+    await post('key', { engine: 'openai', key: 'clave' });
+    expect((await act(run, 'start', 'review', 'Revisa el cambio')).statusCode).toBe(200);
+    await expect
+      .poll(async () => (await app.inject({ url: '/api/factory', headers })).json().runs)
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: run.id,
+            states: { review: expect.objectContaining({ status: 'done' }) },
+          }),
+        ]),
+      );
+    const body = JSON.parse(String(fetchChat.mock.calls[0]![1]!.body));
+    expect(body.model).toBe('modelo-api');
+    const prompt = JSON.stringify(body.messages);
+    expect(prompt).toContain('# Rol: QA');
+    expect(prompt).toContain('Revisa el cambio');
+    // Quitar el agente de la biblioteca deja el rol sin asignar.
+    await office('PUT', '/api/agents', { agents });
+    expect(
+      (await office('GET', '/api/roles')).json().roles.find((r: { id: string }) => r.id === 'qa')
+        .agent,
+    ).toBeNull();
+  });
   it('encadena pruebas automáticamente y se detiene ante una decisión', async () => {
     const r = await create([
       step('first', 'Primera', 'check', [], 'node --test'),

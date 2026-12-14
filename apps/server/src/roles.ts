@@ -13,6 +13,7 @@ function rowToRole(row: RoleRow): Role {
     tools: row.tools === null ? null : (JSON.parse(row.tools) as string[]),
     model: row.model,
     instructions: row.instructions,
+    agent: row.agentId,
     position: row.position,
     updatedAt: row.updatedAt,
   };

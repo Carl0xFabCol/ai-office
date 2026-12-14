@@ -93,6 +93,23 @@ export const roles = sqliteTable(
     tools: text('tools'),
     model: text('model'),
     instructions: text('instructions').notNull(),
+    /** Agente de la biblioteca que hace el trabajo de este rol. */
+    agentId: text('agent_id'),
+    position: integer('position').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** Biblioteca de agentes: proveedor y modelo. Las claves viven en el llavero, no aquí. */
+export const agentProfiles = sqliteTable(
+  'agent_profiles',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    engine: text('engine').notNull(),
+    model: text('model').notNull(),
     position: integer('position').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

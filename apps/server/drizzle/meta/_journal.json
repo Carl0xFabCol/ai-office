@@ -29,6 +29,13 @@
       "when": 1797113085006,
       "tag": "0003_factory",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797280905960,
+      "tag": "0004_agentes",
+      "breakpoints": true
     }
   ]
 }

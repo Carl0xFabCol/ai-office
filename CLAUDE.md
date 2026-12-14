@@ -34,6 +34,9 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
     cuenta del usuario) y reenviar sus peticiones de permiso al panel (`canUseTool`). Rutas
     `/api/control/*` con el token local; el panel lo pide en `GET /api/control/token`. El estado
     viaja por `/api/live` (`control`) y cada cambio de conversación avisa con `conversation`.
+  - `src/agents.ts`: biblioteca de agentes (tabla `agent_profiles`: ejecutor y modelo, sin
+    claves) y asignación rol → agente (`roles.agent_id`). Los pasos `role` de la Factoría se
+    resuelven al agente asignado en `routes/factory.ts`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).

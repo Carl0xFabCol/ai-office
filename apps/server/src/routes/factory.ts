@@ -10,6 +10,7 @@ import {
   apiEngines,
   isApiEngine,
   missingKey,
+  canWrite,
   engines,
   deliverySchema,
   storedDeliverySchema,
@@ -29,6 +30,8 @@ import { execute, local, type Keys } from '../adapters/factory.js';
 import { codex } from '../adapters/codex.js';
 import type { StartTelemetry } from '../adapters/telemetry.js';
 import type { SecretStore } from '../secrets.js';
+import { getRole } from '../roles.js';
+import { listAgents } from '../agents.js';
 
 const action = z.object({
   id: z.uuid(),
@@ -300,6 +303,31 @@ export function registerFactory(
       if (merge) merging.delete(id);
     }
   });
+  /**
+   * Un paso de rol se ejecuta con el agente asignado al rol en ese momento: su ejecutor y su
+   * modelo, y las instrucciones del rol delante del texto del paso.
+   */
+  function resolve(s: Step): { step: Step; preamble: string } | { error: string } {
+    if (s.engine !== 'role') return { step: s, preamble: '' };
+    const role = s.role ? getRole(db, workspace, s.role) : undefined;
+    if (!role) return { error: 'El rol de ' + s.label + ' ya no existe. Edita el flujo.' };
+    const agent = listAgents(db, workspace).find((a) => a.id === role.agent);
+    if (!agent) return { error: 'Asigna un agente al rol ' + role.name + ' en Roles.' };
+    if (s.write && !canWrite(agent.engine))
+      return {
+        error:
+          'El agente ' +
+          agent.name +
+          ' no puede editar archivos. Elige otro para ' +
+          role.name +
+          '.',
+      };
+    const instructions = role.instructions.trim();
+    return {
+      step: { ...s, engine: agent.engine, model: agent.model },
+      preamble: instructions ? '# Rol: ' + role.name + '\n\n' + instructions + '\n\n---\n\n' : '',
+    };
+  }
   function occupied(run: Run, s: Step) {
     for (const id of merging) {
       const item = runs.get(id);
@@ -318,9 +346,9 @@ export function registerFactory(
         return true;
     return false;
   }
-  function launch(run: Run, s: Step, text: string) {
+  function launch(run: Run, original: Step, s: Step, text: string) {
     const id = run.id;
-    const a = run.states[s.id]!;
+    const a = run.states[original.id]!;
     a.status = 'running';
     save(run);
     const controller = new AbortController();
@@ -336,7 +364,7 @@ export function registerFactory(
       a.status = ok ? 'done' : 'failed';
       a.output = output;
       a.finished = new Date().toISOString();
-      if (!ok && !signal.aborted && s.engine === 'check') repairFailure(run, s);
+      if (!ok && !signal.aborted && s.engine === 'check') repairFailure(run, original);
       settle(run);
       save(run);
       schedule(run);
@@ -381,10 +409,11 @@ export function registerFactory(
       )
         break;
       if (s.engine !== 'check' && s.engine !== 'diff' && missingOutputs(run, s).length) continue;
-      if (missingKey(s.engine, Object.keys(keys))) continue;
+      const resolved = resolve(s);
+      if ('error' in resolved || missingKey(resolved.step.engine, Object.keys(keys))) continue;
       a.count++;
       a.started = new Date().toISOString();
-      launch(run, s, contextFor(run, s));
+      launch(run, s, resolved.step, resolved.preamble + contextFor(run, s));
     }
     if (!Object.values(run.states).some((a) => a.status === 'running')) run.automatic = false;
   }
@@ -434,8 +463,10 @@ export function registerFactory(
         )
           return conflict('Revisa dependencias y concurrencia');
         const manual = s.engine === 'human' || s.engine === 'claude';
-        if (missingKey(s.engine, Object.keys(keys)))
-          return conflict('Conecta ' + engines[s.engine] + ' en Ajustes → Conexiones.');
+        const resolved = resolve(s);
+        if ('error' in resolved) return conflict(resolved.error);
+        if (missingKey(resolved.step.engine, Object.keys(keys)))
+          return conflict('Conecta ' + engines[resolved.step.engine] + ' en Ajustes → Conexiones.');
         if ((op === 'reject' && !manual) || (!text.trim() && !['check', 'diff'].includes(s.engine)))
           return conflict('Falta el contenido del paso');
         if (occupied(run, s))
@@ -448,7 +479,7 @@ export function registerFactory(
           a.output = text;
           a.finished = a.started;
         } else {
-          launch(run, s, text);
+          launch(run, s, resolved.step, resolved.preamble + text);
           return run;
         }
       }

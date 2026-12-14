@@ -15,6 +15,7 @@ import {
   createRun,
   settle,
   type Flow,
+  type Role,
   type Step,
   type Run,
 } from '@ai-office/shared';
@@ -112,7 +113,15 @@ function simulate(flow: Flow, fail: string) {
   return log.join(' → ');
 }
 
-export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => void }) {
+export function FlowEditor({
+  flow,
+  set,
+  roles = [],
+}: {
+  flow: Flow;
+  set: (flow: Flow) => void;
+  roles?: Role[];
+}) {
   const [selected, select] = useState('');
   const [json, edit] = useState<string | null>(null);
   const [error, warn] = useState('');
@@ -242,6 +251,7 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
                     repair: undefined,
                     write: false,
                     model: '',
+                    role: engine === 'role' ? roles[0]?.id : undefined,
                     instruction: engine === 'check' ? 'npm test' : '',
                   });
                 }}
@@ -254,22 +264,40 @@ export function FlowEditor({ flow, set }: { flow: Flow; set: (flow: Flow) => voi
               </select>
             </label>
           </div>
-          {(canWrite(current.engine) || isApiEngine(current.engine)) && (
+          {current.engine === 'role' && (
             <label>
-              Modelo
-              <input
-                placeholder={
-                  canWrite(current.engine)
-                    ? 'Predeterminado'
-                    : current.engine === 'openrouter'
-                      ? 'proveedor/modelo'
-                      : 'Identificador del modelo'
-                }
-                value={current.model}
-                onChange={(e) => update({ model: e.target.value })}
-              />
+              Rol
+              <select
+                value={current.role ?? ''}
+                onChange={(e) => update({ role: e.target.value || undefined })}
+              >
+                <option value="">Elige un rol</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                    {r.agent ? '' : ' (sin agente)'}
+                  </option>
+                ))}
+              </select>
             </label>
           )}
+          {current.engine !== 'role' &&
+            (canWrite(current.engine) || isApiEngine(current.engine)) && (
+              <label>
+                Modelo
+                <input
+                  placeholder={
+                    canWrite(current.engine)
+                      ? 'Predeterminado'
+                      : current.engine === 'openrouter'
+                        ? 'proveedor/modelo'
+                        : 'Identificador del modelo'
+                  }
+                  value={current.model}
+                  onChange={(e) => update({ model: e.target.value })}
+                />
+              </label>
+            )}
           {canWrite(current.engine) && (
             <label className="fx-check">
               <input
