@@ -96,6 +96,7 @@ describe('Telemetría de las entregas', () => {
         const urls = {
           openai: 'https://api.openai.com/v1/chat/completions',
           anthropic: 'https://api.anthropic.com/v1/messages',
+          gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
           openrouter: 'https://openrouter.ai/api/v1/chat/completions',
           groq: 'https://api.groq.com/openai/v1/chat/completions',
         };
