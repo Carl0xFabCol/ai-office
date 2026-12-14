@@ -50,6 +50,19 @@ evento, motivo de parada y consumo. Nunca imprime el texto de la respuesta.
 | Claude | Clave de OpenRouter         | Pendiente. OpenRouter documenta `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, la clave en `ANTHROPIC_AUTH_TOKEN` y `ANTHROPIC_API_KEY` vacía. Solo garantiza compatibilidad con Anthropic como proveedor                                                                      |
 | Gemini | Clave de AI Studio          | Pendiente. Gemini CLI no admite OpenRouter oficialmente. La clave de Gemini ya se puede cargar en Ajustes → Conexiones                                                                                                                                                          |
 
+## Claves cargadas (pasos de texto, 14 de diciembre)
+
+| Clave      | Modelo                        | Resultado                                                                                             |
+| ---------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| OpenRouter | `anthropic/claude-haiku-5.5`  | Correcto                                                                                              |
+| OpenRouter | `anthropic/claude-sonnet-5.5` | HTTP 402: sin `max_tokens`, OpenRouter reserva saldo para 128 000 tokens de salida. Ya se envía 4 096 |
+| Gemini     | `gemini-3.5-flash-lite`       | Correcto                                                                                              |
+| Gemini     | `gemini-4-neon`               | HTTP 429: cuota del nivel gratuito                                                                    |
+| Gemini     | `gemini-4-hydrogen`           | HTTP 503 en tres intentos seguidos                                                                    |
+
+Con el nivel gratuito de AI Studio, el rol de documentación debe empezar con un modelo Flash.
+Los mensajes de error ahora explican los códigos 401, 402, 403, 404, 429 y 5xx.
+
 ## Pendiente de esta fase
 
 Los turnos de Claude y Gemini se harán desde el servicio en la fase 1, con las claves cargadas en

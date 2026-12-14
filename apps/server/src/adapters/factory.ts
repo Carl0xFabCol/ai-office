@@ -44,6 +44,24 @@ export function local(file: string, args: string[], cwd: string, signal: AbortSi
     child.stdin?.end();
   });
 }
+const httpHints: Record<number, string> = {
+  401: 'La clave no es válida.',
+  402: 'Saldo insuficiente en la cuenta del proveedor.',
+  403: 'La clave no tiene acceso a este modelo.',
+  404: 'El modelo no existe con ese identificador.',
+  429: 'Se superó la cuota o el límite de peticiones del modelo.',
+};
+export function httpError(status: number) {
+  const hint =
+    httpHints[status] ??
+    (status >= 500 ? 'El modelo no está disponible ahora. Prueba más tarde u otro modelo.' : '');
+  return (
+    'El proveedor devolvió HTTP ' +
+    status +
+    '. ' +
+    (hint || 'Revisa la clave, el modelo y la cuota.')
+  ).trim();
+}
 export async function execute(job: Job): Promise<string> {
   const { step: s, cwd, signal, keys, prompt } = job;
   const git = (...args: string[]) => local('git', args, cwd, signal);
@@ -85,13 +103,12 @@ export async function execute(job: Job): Promise<string> {
     body: JSON.stringify({
       model: s.model,
       messages: [{ role: 'user', content: prompt }],
-      ...(anthropic ? { max_tokens: 4096 } : {}),
+      // Sin límite explícito, OpenRouter reserva saldo para la salida máxima del modelo y
+      // responde 402 aunque la llamada real cueste céntimos.
+      max_tokens: 4096,
     }),
   });
-  if (!response.ok)
-    throw new Error(
-      'El proveedor devolvió HTTP ' + response.status + '. Revisa la clave, el modelo y la cuota.',
-    );
+  if (!response.ok) throw new Error(httpError(response.status));
   const data = (await response.json()) as {
     usage?: unknown;
     model?: string;
