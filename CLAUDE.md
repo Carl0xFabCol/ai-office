@@ -40,6 +40,8 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   - `src/bus.ts` + `mcp/bus.mjs`: bus de colaboración. Cada paso de agente (Codex o ACP) recibe
     el servidor MCP de AI Office por stdio con un permiso propio; `POST /api/bus` atiende
     `list_roles` y `ask_role` (consulta de solo lectura al agente del rol, máximo 5 por paso).
+  - `src/isolation.ts`: copias aisladas (árboles de trabajo de Git desde una instantánea sin
+    commit) para los agentes que escriben en paralelo; sus cambios se aplican con `git apply`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).

@@ -28,12 +28,19 @@ export interface Job {
   onThread: (id: string) => void;
   onUsage?: (usage: unknown, model?: string) => void;
 }
-export function local(file: string, args: string[], cwd: string, signal: AbortSignal) {
+export function local(
+  file: string,
+  args: string[],
+  cwd: string,
+  signal: AbortSignal,
+  extra: NodeJS.ProcessEnv = {},
+) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {
     if (/^GIT_CONFIG_KEY_\d+$/i.test(k)) continue;
     if (/KEY|SECRET|TOKEN|PASSWORD/i.test(k)) delete env[k];
   }
+  Object.assign(env, extra);
   return new Promise<string>((resolve, reject) => {
     const child = execFile(
       file,
