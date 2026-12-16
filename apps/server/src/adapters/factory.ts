@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { codex } from './codex.js';
-import { runAgent } from './acp.js';
+import { runAgent, type McpServer } from './acp.js';
 import {
   checkCommands,
   isAcpEngine,
@@ -24,6 +24,7 @@ export interface Job {
   signal: AbortSignal;
   keys: Keys;
   resume?: string | undefined;
+  mcp?: McpServer | undefined;
   onThread: (id: string) => void;
   onUsage?: (usage: unknown, model?: string) => void;
 }

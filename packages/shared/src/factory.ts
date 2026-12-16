@@ -188,7 +188,16 @@ export const templates: Flow[] = [
   },
   { name: 'Desde cero', parallel: 1, steps: [step('start', 'Definir alcance', 'human')] },
 ];
+/** Consulta de un paso a otro rol por el bus. Solo metadatos: nunca el texto. */
+export interface Consult {
+  role: string;
+  at: string;
+  ok: boolean;
+  /** Longitud de la respuesta. */
+  chars: number;
+}
 export interface Attempt {
+  consults?: Consult[];
   status: 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'unknown';
   count: number;
   output?: string;

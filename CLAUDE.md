@@ -37,6 +37,9 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
   - `src/agents.ts`: biblioteca de agentes (tabla `agent_profiles`: ejecutor y modelo, sin
     claves) y asignación rol → agente (`roles.agent_id`). Los pasos `role` de la Factoría se
     resuelven al agente asignado en `routes/factory.ts`.
+  - `src/bus.ts` + `mcp/bus.mjs`: bus de colaboración. Cada paso de agente (Codex o ACP) recibe
+    el servidor MCP de AI Office por stdio con un permiso propio; `POST /api/bus` atiende
+    `list_roles` y `ask_role` (consulta de solo lectura al agente del rol, máximo 5 por paso).
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,
     `pnpm --filter @ai-office/server db:generate` y commitear la migración de `drizzle/`.
   - `src/cli/`: instalador de hooks y telemetría en `~/.claude/settings.json` (`pnpm hooks:install` / `pnpm hooks:uninstall`).

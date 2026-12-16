@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Step } from '@ai-office/shared';
 import { resolveCodexExecutable } from './codex-executable.js';
+import type { McpServer } from './acp.js';
 
 type Usage = Record<string, number>;
 
@@ -27,6 +28,7 @@ export interface CodexTask {
   step: Step;
   prompt: string;
   resume?: string | undefined;
+  mcp?: McpServer | undefined;
   onThread: (id: string) => void;
   onUsage?: (usage: unknown, model?: string) => void;
 }
@@ -114,6 +116,22 @@ export function codex(signal: AbortSignal, task?: CodexTask, login = false): Pro
           sandbox: task.step.write ? 'workspace-write' : 'read-only',
           approvalPolicy: 'never',
           ...(task.step.model ? { model: task.step.model } : {}),
+          ...(task.mcp
+            ? {
+                config: {
+                  ['mcp_servers.' + task.mcp.name]: {
+                    command: task.mcp.command,
+                    args: task.mcp.args,
+                    env: task.mcp.env,
+                    // Una consulta a otro rol puede tardar minutos.
+                    tool_timeout_sec: 600,
+                    // Con approvalPolicy never, Codex bloquea las herramientas MCP sin aprobar.
+                    default_tools_approval_mode: 'approve',
+                    startup_timeout_sec: 20,
+                  },
+                },
+              }
+            : {}),
         });
       } else if (id === 3 && task) {
         model = result?.model ?? model;

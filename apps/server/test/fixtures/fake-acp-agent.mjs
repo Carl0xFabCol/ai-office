@@ -4,6 +4,7 @@ const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }
 const waiting = new Map();
 let n = 1000;
 let authed = 'no';
+let mounted = '';
 const ask = (method, params) =>
   new Promise((ok) => {
     const id = n++;
@@ -34,11 +35,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     authed = m.params.methodId;
     return send({ id: m.id, result: {} });
   }
-  if (m.method === 'session/new')
+  if (m.method === 'session/new') {
+    mounted = (m.params.mcpServers ?? []).map((s) => s.name + ':' + s.env.length).join(',');
     return send({
       id: m.id,
       result: { sessionId: 'nueva', models: { currentModelId: 'modelo-falso' } },
     });
+  }
   if (m.method === 'session/load') {
     text(m.params.sessionId, 'historial anterior');
     return send({ id: m.id, result: {} });
@@ -73,7 +76,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         (fsReply === undefined ? 'denegado' : 'ok') +
         ' env=' +
         (process.env.ANTHROPIC_AUTH_TOKEN ? 'or' : '') +
-        (process.env.OTRA_API_KEY ? ' fuga' : ''),
+        (process.env.OTRA_API_KEY ? ' fuga' : '') +
+        (mounted ? ' mcp=' + mounted : ''),
     );
     update(sid, {
       sessionUpdate: 'usage_update',
