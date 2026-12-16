@@ -188,6 +188,85 @@ export const templates: Flow[] = [
   },
   { name: 'Desde cero', parallel: 1, steps: [step('start', 'Definir alcance', 'human')] },
 ];
+/**
+ * Traspaso estructurado que un agente deja al terminar (herramienta `handoff` del bus). Es un
+ * resultado: vive en memoria como `output` y sustituye a la última respuesta en el contexto
+ * de los pasos siguientes.
+ */
+export const handoffSchema = z.object({
+  summary: z.string().trim().min(1).max(4000),
+  files: z.array(z.string().trim().min(1).max(300)).max(100).default([]),
+  tests: z.array(z.string().trim().min(1).max(500)).max(50).default([]),
+  questions: z.array(z.string().trim().min(1).max(1000)).max(20).default([]),
+});
+export type Handoff = z.infer<typeof handoffSchema>;
+export function renderHandoff(h: Handoff) {
+  const list = (title: string, items: string[]) =>
+    items.length ? [title, ...items.map((i) => '- ' + i)].join('\n') : '';
+  return [
+    h.summary,
+    list('Archivos', h.files),
+    list('Pruebas', h.tests),
+    list('Preguntas abiertas', h.questions),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** Tablero de tareas de una entrega, compartido por sus agentes a través del bus. */
+export interface BoardTask {
+  id: number;
+  title: string;
+  status: 'open' | 'claimed' | 'done';
+  owner?: string;
+  note?: string;
+}
+export const MAX_BOARD = 100;
+export const board = {
+  list(tasks: BoardTask[]) {
+    return tasks.length
+      ? tasks
+          .map(
+            (t) =>
+              `#${t.id} [${{ open: 'libre', claimed: 'en curso', done: 'hecha' }[t.status]}] ${t.title}` +
+              (t.owner ? ' · ' + t.owner : '') +
+              (t.note ? ' · ' + t.note : ''),
+          )
+          .join('\n')
+      : 'El tablero está vacío.';
+  },
+  add(tasks: BoardTask[], title: string): BoardTask {
+    if (tasks.length >= MAX_BOARD) throw new Error('El tablero ya tiene ' + MAX_BOARD + ' tareas.');
+    const task: BoardTask = {
+      id: Math.max(0, ...tasks.map((t) => t.id)) + 1,
+      title: title.trim().slice(0, 300),
+      status: 'open',
+    };
+    tasks.push(task);
+    return task;
+  },
+  claim(tasks: BoardTask[], id: number, owner: string): BoardTask {
+    const task = tasks.find((t) => t.id === id);
+    if (!task) throw new Error('No existe la tarea #' + id + '.');
+    if (task.status === 'done') throw new Error('La tarea #' + id + ' ya está hecha.');
+    if (task.status === 'claimed' && task.owner !== owner)
+      throw new Error('La tarea #' + id + ' ya la tiene ' + task.owner + '.');
+    task.status = 'claimed';
+    task.owner = owner;
+    return task;
+  },
+  complete(tasks: BoardTask[], id: number, owner: string, note = ''): BoardTask {
+    const task = tasks.find((t) => t.id === id);
+    if (!task) throw new Error('No existe la tarea #' + id + '.');
+    if (task.status === 'claimed' && task.owner !== owner)
+      throw new Error('La tarea #' + id + ' la tiene ' + task.owner + '.');
+    task.status = 'done';
+    task.owner = owner;
+    if (note.trim()) task.note = note.trim().slice(0, 300);
+    return task;
+  },
+};
+
 /** Consulta de un paso a otro rol por el bus. Solo metadatos: nunca el texto. */
 export interface Consult {
   role: string;
@@ -198,6 +277,7 @@ export interface Consult {
 }
 export interface Attempt {
   consults?: Consult[];
+  handoff?: Handoff;
   status: 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'unknown';
   count: number;
   output?: string;
@@ -214,6 +294,8 @@ export interface Run extends Delivery {
   cancelled: boolean;
   revision: number;
   states: Record<string, Attempt>;
+  /** Tablero compartido por los agentes. Como los resultados, solo en memoria. */
+  board?: BoardTask[];
 }
 export function createRun(input: Delivery, id: string): Run {
   return {
@@ -288,7 +370,9 @@ export function contextFor(run: Run, s: Step) {
       .map((id) =>
         [
           run.flow.steps.find((n) => n.id === id)!.label,
-          run.states[id]!.output ?? '[Sin resultado disponible. Reponer antes de continuar]',
+          run.states[id]!.handoff
+            ? 'Traspaso\n' + renderHandoff(run.states[id]!.handoff!)
+            : (run.states[id]!.output ?? '[Sin resultado disponible. Reponer antes de continuar]'),
         ].join('\n'),
       ),
     s.label,
