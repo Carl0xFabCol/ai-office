@@ -29,6 +29,72 @@ const tools = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'handoff',
+    description:
+      'Deja el traspaso de tu paso antes de terminar: resumen de lo hecho, archivos tocados, pruebas y preguntas abiertas. Los pasos siguientes lo reciben en lugar de tu último mensaje.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string', description: 'Qué hiciste y en qué estado queda.' },
+        files: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Archivos creados o modificados.',
+        },
+        tests: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Pruebas hechas o pendientes.',
+        },
+        questions: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Dudas para el siguiente paso.',
+        },
+      },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_tasks',
+    description: 'Muestra el tablero de tareas de la entrega, compartido por todos los agentes.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'add_task',
+    description: 'Añade una tarea al tablero para que la recoja otro agente o tú mismo.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string', description: 'Tarea concreta, en una línea.' } },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'claim_task',
+    description: 'Toma una tarea libre del tablero para que nadie más la haga.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'number', description: 'Número de la tarea.' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'complete_task',
+    description: 'Marca como hecha una tarea del tablero, con una nota breve opcional.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'number', description: 'Número de la tarea.' },
+        note: { type: 'string', description: 'Resultado en una línea.' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 const send = (message) =>

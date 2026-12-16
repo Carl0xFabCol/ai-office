@@ -10,6 +10,7 @@ import {
   templates,
   repairFailure,
   contextFor,
+  createRun,
   missingOutputs,
   type Run,
 } from '@ai-office/shared';
@@ -91,6 +92,30 @@ describe('Factoría', () => {
     expect(contextFor(updated, next)).toContain('Resultado privado');
     expect(contextFor(updated, next)).not.toContain('Sin resultado');
     expect((await act(updated, 'restore')).statusCode).toBe(409);
+  });
+  it('pasa el traspaso estructurado en lugar del último mensaje', () => {
+    const flow = {
+      name: 'T',
+      parallel: 1,
+      steps: [step('a', 'Hacer', 'codex'), step('b', 'Revisar', 'human', ['a'])],
+    };
+    const run = createRun({ goal: 'G', criteria: 'C', project: home, flow }, 'id');
+    run.states.a = {
+      status: 'done',
+      count: 1,
+      output: 'Mensaje largo del agente',
+      handoff: {
+        summary: 'Formulario listo',
+        files: ['src/form.tsx'],
+        tests: [],
+        questions: ['¿Validar el correo?'],
+      },
+    };
+    const text = contextFor(run, flow.steps[1]!);
+    expect(text).toContain(
+      'Traspaso\nFormulario listo\n\nArchivos\n- src/form.tsx\n\nPreguntas abiertas\n- ¿Validar el correo?',
+    );
+    expect(text).not.toContain('Mensaje largo');
   });
   it('rechaza comandos no admitidos y dependencias duplicadas al importar', () => {
     const flow = { name: 'Validación', parallel: 1 };

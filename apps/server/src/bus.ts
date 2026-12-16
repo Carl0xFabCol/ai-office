@@ -4,7 +4,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { Consult, Role } from '@ai-office/shared';
+import {
+  board,
+  handoffSchema,
+  type BoardTask,
+  type Consult,
+  type Handoff,
+  type Role,
+} from '@ai-office/shared';
 import { BUS_NAME, type McpServer } from './adapters/acp.js';
 
 /**
@@ -24,6 +31,12 @@ export interface BusScope {
   goal: string;
   signal: AbortSignal;
   onConsult: (consult: Consult) => void;
+  /** Quién figura en el tablero: el rol o, sin rol, el nombre del paso. */
+  owner: string;
+  onHandoff: (handoff: Handoff) => void;
+  /** Tablero de la entrega; `changed` guarda y avisa a la interfaz. */
+  tasks: () => BoardTask[];
+  changed: () => void;
 }
 
 export interface BusDeps {
@@ -64,6 +77,39 @@ export function createBus(app: FastifyInstance, deps: BusDeps) {
 
   async function call(entry: Entry, name: string, args: unknown) {
     if (name === 'list_roles') return describeRoles(deps.roles()) || 'No hay roles definidos.';
+    if (name === 'handoff') {
+      const parsed = handoffSchema.safeParse(args);
+      if (!parsed.success)
+        throw new Error('Traspaso no válido: ' + (parsed.error.issues[0]?.message ?? ''));
+      entry.onHandoff(parsed.data);
+      return 'Traspaso registrado. Los pasos siguientes lo recibirán en lugar de tu último mensaje.';
+    }
+    if (name === 'list_tasks') return board.list(entry.tasks());
+    if (name === 'add_task' || name === 'claim_task' || name === 'complete_task') {
+      const parsed = z
+        .object({
+          title: z.string().trim().min(1).max(300).optional(),
+          id: z.coerce.number().int().positive().optional(),
+          note: z.string().max(300).optional(),
+        })
+        .safeParse(args);
+      if (!parsed.success) throw new Error('Datos de la tarea no válidos.');
+      const { title, id, note } = parsed.data;
+      const tasks = entry.tasks();
+      let task: BoardTask;
+      if (name === 'add_task') {
+        if (!title) throw new Error('Indica el título de la tarea.');
+        task = board.add(tasks, title);
+      } else {
+        if (!id) throw new Error('Indica el número de la tarea.');
+        task =
+          name === 'claim_task'
+            ? board.claim(tasks, id, entry.owner)
+            : board.complete(tasks, id, entry.owner, note);
+      }
+      entry.changed();
+      return board.list([task]);
+    }
     if (name !== 'ask_role') throw new Error('Herramienta desconocida.');
     const parsed = z.object({ role: z.string(), question }).safeParse(args);
     if (!parsed.success) throw new Error('Indica el rol y una pregunta de hasta 8000 caracteres.');

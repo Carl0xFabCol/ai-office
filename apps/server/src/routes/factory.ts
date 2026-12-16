@@ -91,7 +91,10 @@ export function registerFactory(
     run.revision++;
     const { id, created, paused, cancelled, revision, states } = run;
     const state = { id, created, paused, cancelled, revision, states, origin: run.origin };
-    const value = JSON.stringify(state, (key, v) => (key === 'output' ? undefined : v));
+    const value = JSON.stringify(state, (key, v) =>
+      // Resultados y traspasos solo en memoria: nunca en SQLite.
+      key === 'output' || key === 'handoff' ? undefined : v,
+    );
     const updatedAt = new Date().toISOString();
     db.insert(factoryRuns)
       .values({ workspaceId: workspace, id: run.id, state: value, updatedAt })
@@ -378,7 +381,7 @@ export function registerFactory(
   /** Carpeta del proyecto de cada paso con bus abierto, por la señal de ese paso. */
   const consultCwd = new WeakMap<AbortSignal, string>();
   const BUS_HINT =
-    '\n\n---\nPuedes consultar a otros roles del equipo con la herramienta ask_role del servidor ai-office; list_roles muestra quién hay. Úsala solo si te hace falta.';
+    '\n\n---\nHerramientas del servidor ai-office: ask_role consulta a otro rol del equipo (list_roles muestra quién hay); list_tasks, add_task, claim_task y complete_task gestionan el tablero de tareas compartido; antes de terminar, usa handoff para dejar el traspaso (resumen, archivos, pruebas y preguntas abiertas) al siguiente paso.';
   /** Pasos en marcha que escriben en su propia copia aislada. */
   const isolatedRunning = new Set<string>();
   /**
@@ -446,6 +449,14 @@ export function registerFactory(
             (a.consults ??= []).push(consult);
             save(run);
           },
+          owner: original.engine === 'role' && original.role ? original.role : original.label,
+          onHandoff: (handoff) => {
+            if (closing || run.cancelled) return;
+            a.handoff = handoff;
+            save(run);
+          },
+          tasks: () => (run.board ??= []),
+          changed: () => save(run),
         })
       : null;
     const text = channel ? prompt + BUS_HINT : prompt;

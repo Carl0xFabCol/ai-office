@@ -39,7 +39,8 @@ Claude Code ──hooks HTTP──▶ apps/server ──WebSocket──▶ apps/
     resuelven al agente asignado en `routes/factory.ts`.
   - `src/bus.ts` + `mcp/bus.mjs`: bus de colaboración. Cada paso de agente (Codex o ACP) recibe
     el servidor MCP de AI Office por stdio con un permiso propio; `POST /api/bus` atiende
-    `list_roles` y `ask_role` (consulta de solo lectura al agente del rol, máximo 5 por paso).
+    `list_roles`, `ask_role` (consulta de solo lectura al agente del rol, máximo 5 por paso),
+    `handoff` (traspaso estructurado) y el tablero de tareas de la entrega (`*_task`).
   - `src/isolation.ts`: copias aisladas (árboles de trabajo de Git desde una instantánea sin
     commit) para los agentes que escriben en paralelo; sus cambios se aplican con `git apply`.
   - `src/store.ts` + `src/db/schema.ts`: SQLite con Drizzle. Tras cambiar el esquema,

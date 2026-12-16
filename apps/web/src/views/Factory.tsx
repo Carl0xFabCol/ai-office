@@ -10,6 +10,7 @@ import {
   engines,
   missingOutputs,
   readiness,
+  renderHandoff,
   runLabel,
   summarizeRun,
   templates,
@@ -499,6 +500,23 @@ function Execution(props: ExecProps) {
           select={pick}
         />
       </div>
+      {run.board && run.board.length > 0 && (
+        <div className="fx-box">
+          <h2>Tablero de tareas</h2>
+          <ul className="fx-board">
+            {run.board.map((t) => (
+              <li key={t.id}>
+                <span className={'pill ' + (t.status === 'done' ? 'pill-ok' : 'pill-neutral')}>
+                  {{ open: 'Libre', claimed: 'En curso', done: 'Hecha' }[t.status]}
+                </span>{' '}
+                #{t.id} {t.title}
+                {t.owner && <small> · {t.owner}</small>}
+                {t.note && <small> · {t.note}</small>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </>
   );
 }
@@ -543,6 +561,12 @@ function Inspector({
             )
             .join(' · ')}
         </small>
+      )}
+      {a.handoff && (
+        <div className="fx-box">
+          <h3>Traspaso al siguiente paso</h3>
+          <pre>{renderHandoff(a.handoff)}</pre>
+        </div>
       )}
       {a.output && <pre>{a.output}</pre>}
       {!run.paused && !run.cancelled && (

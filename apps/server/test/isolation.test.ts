@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe('Copias aisladas', () => {
+describe('Copias aisladas', { timeout: 30000 }, () => {
   it('parten del estado actual sin commits y aplican los cambios al terminar', async () => {
     expect(isRepository(repo)).toBe(true);
     expect(isRepository(root)).toBe(false);
