@@ -37,6 +37,14 @@ import { listAgents } from '../agents.js';
 import { listRoles } from '../roles.js';
 import { createBus } from '../bus.js';
 import { geminiBus } from '../adapters/acp.js';
+import {
+  discardTree,
+  integrate,
+  isRepository,
+  openTree,
+  treePath,
+  type Tree,
+} from '../isolation.js';
 
 const BUS_PLACEHOLDER = { name: '', command: '', args: [], env: {} };
 
@@ -371,19 +379,39 @@ export function registerFactory(
   const consultCwd = new WeakMap<AbortSignal, string>();
   const BUS_HINT =
     '\n\n---\nPuedes consultar a otros roles del equipo con la herramienta ask_role del servidor ai-office; list_roles muestra quién hay. Úsala solo si te hace falta.';
+  /** Pasos en marcha que escriben en su propia copia aislada. */
+  const isolatedRunning = new Set<string>();
+  /**
+   * Un agente que escribe trabaja en una copia aislada cuando el flujo admite pasos en paralelo
+   * y la carpeta es un repositorio de Git: así dos agentes pueden escribir a la vez.
+   */
+  const isolates = (run: Run, s: Step) =>
+    s.write &&
+    (s.engine === 'codex' || isAcpEngine(s.engine)) &&
+    run.flow.parallel > 1 &&
+    isRepository(run.project);
+  type Use = 'read' | 'write' | 'isolated' | 'check';
+  const use = (isolated: boolean, n: Step): Use =>
+    isolated ? 'isolated' : n.write ? 'write' : n.engine === 'check' ? 'check' : 'read';
+  const clash = (a: Use, b: Use) =>
+    a === 'write' ||
+    b === 'write' ||
+    (a === 'check' && b !== 'read') ||
+    (b === 'check' && a !== 'read');
+  /** `s` es el paso ya resuelto (en los pasos de rol, con el ejecutor del agente). */
   function occupied(run: Run, s: Step) {
     for (const id of merging) {
       const item = runs.get(id);
       if (item?.origin?.path === run.project || item?.project === run.project) return true;
     }
-    const exclusive = s.write || s.engine === 'check';
+    const mine = use(isolates(run, s), s);
     for (const other of runs.values())
       if (
         other.project.toLowerCase() === run.project.toLowerCase() &&
         other.flow.steps.some(
           (n) =>
             other.states[n.id]!.status === 'running' &&
-            (exclusive || n.write || n.engine === 'check'),
+            clash(mine, use(isolatedRunning.has(other.id + n.id), n)),
         )
       )
         return true;
@@ -397,6 +425,9 @@ export function registerFactory(
     const controller = new AbortController();
     controllers.set(id + s.id, controller);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(s.timeout * 1000)]);
+    const isolate = isolates(run, s);
+    if (isolate) isolatedRunning.add(id + s.id);
+    let tree: Tree | undefined;
     // Los agentes con herramientas (Codex y ACP) reciben el bus; las API solo devuelven texto.
     const agentic =
       s.engine === 'codex' ||
@@ -423,6 +454,9 @@ export function registerFactory(
       : telemetry({ project: run.project, provider: s.engine, model: s.model });
     const finish = (ok: boolean, output: string) => {
       channel?.revoke();
+      isolatedRunning.delete(id + s.id);
+      // Un intento fallido o cancelado no toca la carpeta del proyecto.
+      if (tree && !ok) void discardTree(tree);
       trace?.finish(ok && !run.cancelled);
       controllers.delete(id + s.id);
       if (closing || run.cancelled) return;
@@ -434,22 +468,41 @@ export function registerFactory(
       save(run);
       schedule(run);
     };
-    void execute({
-      step: s,
-      cwd: run.project,
-      prompt: text,
-      keys,
-      signal,
-      resume: a.session,
-      mcp: channel?.mcp,
-      ...(trace ? { onUsage: trace.onUsage } : {}),
-      onThread: (thread) => {
-        if (!closing && !run.cancelled) {
-          a.session = thread;
-          save(run);
-        }
-      },
-    }).then(
+    void (async () => {
+      let cwd = run.project;
+      if (isolate) {
+        tree = await openTree(run.project, treePath(home, id, s.id), signal).catch((err: Error) => {
+          throw new Error('No se pudo crear la copia aislada: ' + err.message.split('\n')[0], {
+            cause: err,
+          });
+        });
+        cwd = tree.path;
+        consultCwd.set(signal, cwd);
+      }
+      const result = await execute({
+        step: s,
+        cwd,
+        prompt: text,
+        keys,
+        signal,
+        resume: a.session,
+        mcp: channel?.mcp,
+        ...(trace ? { onUsage: trace.onUsage } : {}),
+        onThread: (thread) => {
+          if (!closing && !run.cancelled) {
+            a.session = thread;
+            save(run);
+          }
+        },
+      });
+      if (!tree || closing || run.cancelled) return result;
+      const note = await integrate(tree, signal).catch((err: unknown) => {
+        tree = undefined; // Se conserva la copia para revisar el conflicto.
+        throw err;
+      });
+      tree = undefined;
+      return result + '\n\n' + note;
+    })().then(
       (result) => finish(true, result),
       (err) =>
         finish(
@@ -466,17 +519,17 @@ export function registerFactory(
       if (
         a.status !== 'pending' ||
         readiness(run, s) !== 'ready' ||
-        ['human', 'claude'].includes(s.engine) ||
-        occupied(run, s)
+        ['human', 'claude'].includes(s.engine)
       )
         continue;
+      const resolved = resolve(s);
+      if ('error' in resolved || occupied(run, resolved.step)) continue;
       if (
         Object.values(run.states).filter((x) => x.status === 'running').length >= run.flow.parallel
       )
         break;
       if (s.engine !== 'check' && s.engine !== 'diff' && missingOutputs(run, s).length) continue;
-      const resolved = resolve(s);
-      if ('error' in resolved || missingKey(resolved.step.engine, Object.keys(keys))) continue;
+      if (missingKey(resolved.step.engine, Object.keys(keys))) continue;
       a.count++;
       a.started = new Date().toISOString();
       launch(run, s, resolved.step, resolved.preamble + contextFor(run, s));
@@ -535,7 +588,7 @@ export function registerFactory(
           return conflict('Conecta ' + engines[resolved.step.engine] + ' en Ajustes → Conexiones.');
         if ((op === 'reject' && !manual) || (!text.trim() && !['check', 'diff'].includes(s.engine)))
           return conflict('Falta el contenido del paso');
-        if (occupied(run, s))
+        if (occupied(run, resolved.step))
           return conflict('Hay otro proceso en esta carpeta. Espera o crea una rama aislada.');
         a.count++;
         a.started = new Date().toISOString();
