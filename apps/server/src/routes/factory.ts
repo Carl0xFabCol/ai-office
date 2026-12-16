@@ -11,6 +11,8 @@ import {
   isApiEngine,
   missingKey,
   canWrite,
+  isAcpEngine,
+  step,
   engines,
   deliverySchema,
   storedDeliverySchema,
@@ -32,6 +34,11 @@ import type { StartTelemetry } from '../adapters/telemetry.js';
 import type { SecretStore } from '../secrets.js';
 import { getRole } from '../roles.js';
 import { listAgents } from '../agents.js';
+import { listRoles } from '../roles.js';
+import { createBus } from '../bus.js';
+import { geminiBus } from '../adapters/acp.js';
+
+const BUS_PLACEHOLDER = { name: '', command: '', args: [], env: {} };
 
 const action = z.object({
   id: z.uuid(),
@@ -328,6 +335,42 @@ export function registerFactory(
       preamble: instructions ? '# Rol: ' + role.name + '\n\n' + instructions + '\n\n---\n\n' : '',
     };
   }
+  const bus = createBus(app, {
+    roles: () => listRoles(db, workspace),
+    consult: (role, prompt, signal) => {
+      const resolved = resolve({
+        ...step('consulta', 'Consulta a ' + role.name, 'role'),
+        role: role.id,
+      });
+      if ('error' in resolved) return Promise.reject(new Error(resolved.error));
+      const s = { ...resolved.step, write: false };
+      if (missingKey(s.engine, Object.keys(keys)))
+        return Promise.reject(new Error('falta la clave de ' + engines[s.engine] + '.'));
+      const trace = telemetry({ project: root(), provider: s.engine, model: s.model });
+      return execute({
+        step: s,
+        cwd: consultCwd.get(signal) ?? root(),
+        prompt: resolved.preamble + prompt,
+        keys,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(300000)]),
+        onUsage: trace.onUsage,
+        onThread: () => {},
+      }).then(
+        (answer) => {
+          trace.finish(true);
+          return answer;
+        },
+        (err: unknown) => {
+          trace.finish(false);
+          throw err;
+        },
+      );
+    },
+  });
+  /** Carpeta del proyecto de cada paso con bus abierto, por la señal de ese paso. */
+  const consultCwd = new WeakMap<AbortSignal, string>();
+  const BUS_HINT =
+    '\n\n---\nPuedes consultar a otros roles del equipo con la herramienta ask_role del servidor ai-office; list_roles muestra quién hay. Úsala solo si te hace falta.';
   function occupied(run: Run, s: Step) {
     for (const id of merging) {
       const item = runs.get(id);
@@ -346,7 +389,7 @@ export function registerFactory(
         return true;
     return false;
   }
-  function launch(run: Run, original: Step, s: Step, text: string) {
+  function launch(run: Run, original: Step, s: Step, prompt: string) {
     const id = run.id;
     const a = run.states[original.id]!;
     a.status = 'running';
@@ -354,10 +397,32 @@ export function registerFactory(
     const controller = new AbortController();
     controllers.set(id + s.id, controller);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(s.timeout * 1000)]);
+    // Los agentes con herramientas (Codex y ACP) reciben el bus; las API solo devuelven texto.
+    const agentic =
+      s.engine === 'codex' ||
+      (isAcpEngine(s.engine) &&
+        (s.engine !== 'gemini-cli' ||
+          geminiBus({ engine: s.engine, mcp: BUS_PLACEHOLDER, cwd: run.project })));
+    consultCwd.set(signal, run.project);
+    const channel = agentic
+      ? bus.issue({
+          from: original.engine === 'role' ? (original.role ?? null) : null,
+          label: original.label,
+          goal: run.goal,
+          signal,
+          onConsult: (consult) => {
+            if (closing || run.cancelled) return;
+            (a.consults ??= []).push(consult);
+            save(run);
+          },
+        })
+      : null;
+    const text = channel ? prompt + BUS_HINT : prompt;
     const trace = ['check', 'diff'].includes(s.engine)
       ? null
       : telemetry({ project: run.project, provider: s.engine, model: s.model });
     const finish = (ok: boolean, output: string) => {
+      channel?.revoke();
       trace?.finish(ok && !run.cancelled);
       controllers.delete(id + s.id);
       if (closing || run.cancelled) return;
@@ -376,6 +441,7 @@ export function registerFactory(
       keys,
       signal,
       resume: a.session,
+      mcp: channel?.mcp,
       ...(trace ? { onUsage: trace.onUsage } : {}),
       onThread: (thread) => {
         if (!closing && !run.cancelled) {

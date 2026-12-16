@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -18,9 +18,22 @@ export interface AgentTask {
   prompt: string;
   keys: Partial<Record<ApiEngine, string>>;
   resume?: string | undefined;
+  /** Servidor MCP local que se monta en la sesión (el bus de AI Office). */
+  mcp?: McpServer | undefined;
   onThread: (id: string) => void;
   onUsage?: (usage: unknown, model?: string) => void;
 }
+
+/** Servidor MCP por stdio, en el formato común a ACP y Codex. */
+export interface McpServer {
+  name: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+/** Nombre con el que los agentes ven las herramientas del bus. */
+export const BUS_NAME = 'ai-office';
 
 export interface AgentLaunch {
   file: string;
@@ -68,7 +81,19 @@ export function openRouterModel(model: string) {
   return 'anthropic/' + (match ? match[1] + '.' + match[2] : model);
 }
 
-export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): AgentLaunch {
+/** Si el bus se puede montar en Gemini para esta carpeta. */
+export function geminiBus(task: Pick<AgentTask, 'engine' | 'mcp'> & { cwd?: string }) {
+  return (
+    task.engine === 'gemini-cli' &&
+    !!task.mcp &&
+    !!task.cwd &&
+    !existsSync(join(task.cwd, '.gemini'))
+  );
+}
+
+export function agentLaunch(
+  task: Pick<AgentTask, 'engine' | 'keys' | 'step'> & Partial<Pick<AgentTask, 'cwd' | 'mcp'>>,
+): AgentLaunch {
   const { engine, keys, step } = task;
   const env = cleanEnv();
   let model = step.model.trim();
@@ -80,6 +105,9 @@ export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): 
       env.ANTHROPIC_BASE_URL = 'https://openrouter.ai/api';
       env.ANTHROPIC_AUTH_TOKEN = keys.openrouter;
       env.ANTHROPIC_API_KEY = '';
+      // OpenRouter reserva saldo para la salida máxima pedida (128 000 tokens en Claude Code)
+      // y responde 402 aunque el turno cueste céntimos. Un tope razonable evita el rechazo.
+      env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = '8192';
       model = openRouterModel(model);
     } else throw new Error('Añade una clave de Anthropic u OpenRouter en Ajustes → Conexiones.');
     if (model) env.ANTHROPIC_MODEL = model;
@@ -92,6 +120,10 @@ export function agentLaunch(task: Pick<AgentTask, 'engine' | 'keys' | 'step'>): 
   }
   if (!keys.gemini) throw new Error('Añade una clave de Gemini en Ajustes → Conexiones.');
   env.GEMINI_API_KEY = keys.gemini;
+  // Gemini solo carga servidores MCP en carpetas de confianza. Se confía en la carpeta solo
+  // para montar el bus y solo si el proyecto no trae su propia configuración de Gemini
+  // (.gemini con ajustes, políticas o hooks que podrían saltarse los permisos de AI Office).
+  if (geminiBus(task)) env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
   return {
     file: process.execPath,
     args: [
@@ -113,11 +145,27 @@ interface Message {
 }
 type Option = { optionId: string; kind: string };
 
-/** Lectura libre; edición solo en pasos de escritura; comandos y red, nunca sin supervisión. */
-export function decide(kind: unknown, write: boolean): 'allow' | 'reject' {
+/**
+ * Lectura libre; edición solo en pasos de escritura; comandos y red, nunca sin supervisión.
+ * Las herramientas del bus de AI Office se permiten: el servicio aplica sus propios límites.
+ */
+export function decide(kind: unknown, write: boolean, call: ToolCall = {}): 'allow' | 'reject' {
+  if (isBusTool(call)) return 'allow';
   if (['read', 'search', 'think'].includes(String(kind))) return 'allow';
   if (write && ['edit', 'delete', 'move'].includes(String(kind))) return 'allow';
   return 'reject';
+}
+
+interface ToolCall {
+  title?: string;
+  _meta?: { 'gemini-cli'?: { mcp?: { server_name?: string } } };
+}
+/** Claude nombra la herramienta `mcp__ai-office__ask_role`; Gemini indica el servidor en `_meta`. */
+export function isBusTool(call: ToolCall) {
+  return (
+    String(call.title ?? '').startsWith('mcp__' + BUS_NAME + '__') ||
+    call._meta?.['gemini-cli']?.mcp?.server_name === BUS_NAME
+  );
 }
 
 export function runAgent(
@@ -190,10 +238,10 @@ export function runAgent(
         return;
       }
       if (msg.method === 'session/request_permission' && msg.id !== undefined) {
-        const call = (msg.params?.toolCall ?? {}) as { kind?: string };
+        const call = (msg.params?.toolCall ?? {}) as ToolCall & { kind?: string };
         const options = (msg.params?.options ?? []) as Option[];
         const wanted =
-          decide(call.kind, task.step.write) === 'allow' ? 'allow_once' : 'reject_once';
+          decide(call.kind, task.step.write, call) === 'allow' ? 'allow_once' : 'reject_once';
         const choice = options.find((o) => o.kind === wanted);
         send({
           id: msg.id,
@@ -231,6 +279,18 @@ export function runAgent(
         between = true;
       }
     });
+    const mounted = task.engine === 'gemini-cli' ? geminiBus(task) : !!task.mcp;
+    const mcpServers =
+      mounted && task.mcp
+        ? [
+            {
+              name: task.mcp.name,
+              command: task.mcp.command,
+              args: task.mcp.args,
+              env: Object.entries(task.mcp.env).map(([name, value]) => ({ name, value })),
+            },
+          ]
+        : [];
     void (async () => {
       const init = await request('initialize', {
         protocolVersion: 1,
@@ -246,14 +306,14 @@ export function runAgent(
         session = await request('session/load', {
           sessionId: task.resume,
           cwd: task.cwd,
-          mcpServers: [],
+          mcpServers,
         }).catch(() => undefined);
         if (session) sessionId = task.resume;
         // Al cargar, el agente repite la conversación anterior: no forma parte de este turno.
         message = previous = '';
       }
       if (!sessionId) {
-        session = await request('session/new', { cwd: task.cwd, mcpServers: [] });
+        session = await request('session/new', { cwd: task.cwd, mcpServers });
         sessionId = String(session.sessionId);
       }
       task.onThread(sessionId);

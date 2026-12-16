@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import {
   agentLaunch,
   cleanEnv,
   decide,
+  geminiBus,
   openRouterModel,
   runAgent,
   type AgentLaunch,
@@ -61,6 +62,29 @@ describe('Agentes ACP', () => {
     );
     expect(decide('delete', false)).toBe('reject');
     expect(decide('fetch', true)).toBe('reject');
+  });
+  it('monta el bus de AI Office y permite solo sus herramientas', async () => {
+    const mcp = { name: 'ai-office', command: 'node', args: ['bus.mjs'], env: { A: '1', B: '2' } };
+    const { task: t } = task('hola', false);
+    expect(await runAgent(AbortSignal.timeout(10000), { ...t, mcp }, launch())).toContain(
+      'mcp=ai-office:2',
+    );
+    expect(decide('other', false, { title: 'mcp__ai-office__ask_role' })).toBe('allow');
+    expect(decide('other', false, { title: 'mcp__otro__ask_role' })).toBe('reject');
+    const gemini = { 'gemini-cli': { mcp: { server_name: 'ai-office' } } };
+    expect(decide('other', false, { title: 'ask_role(role: qa)', _meta: gemini })).toBe('allow');
+    expect(decide('execute', true, { title: 'ai-office' })).toBe('reject');
+    const folder = mkdtempSync(join(tmpdir(), 'ai-office-gemini-'));
+    try {
+      const g = { engine: 'gemini-cli' as const, mcp, cwd: folder };
+      expect(geminiBus(g)).toBe(true);
+      expect(geminiBus({ ...g, engine: 'claude-agent' })).toBe(false);
+      mkdirSync(join(folder, '.gemini'));
+      // Con configuración propia de Gemini en el proyecto no se confía en la carpeta.
+      expect(geminiBus(g)).toBe(false);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
   it('recupera la sesión sin mezclar el historial en el resultado', async () => {
     const { task: t, onThread } = task('hola', false, 'anterior');

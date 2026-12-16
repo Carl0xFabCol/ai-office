@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch-path=src --watch-path=../../packages/shared/src --import tsx src/main.ts",
-    "build": "tsup && node -e \"require('node:fs').cpSync('drizzle', 'dist/drizzle', { recursive: true })\"",
+    "build": "tsup && node -e \"const fs = require('node:fs'); fs.cpSync('drizzle', 'dist/drizzle', { recursive: true }); fs.cpSync('mcp', 'dist/mcp', { recursive: true })\"",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "hooks": "tsx src/cli/main.ts",

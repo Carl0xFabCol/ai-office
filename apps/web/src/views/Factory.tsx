@@ -529,6 +529,21 @@ function Inspector({
         {statusLabels[a.status]} · Intento {a.count}/{s.attempts}{' '}
         {a.session && ' · Hilo ' + a.session}
       </small>
+      {a.consults && a.consults.length > 0 && (
+        <small>
+          Consultas a otros roles:{' '}
+          {a.consults
+            .map(
+              (c) =>
+                c.role +
+                ' (' +
+                new Date(c.at).toLocaleTimeString() +
+                (c.ok ? ', respondida' : ', sin respuesta') +
+                ')',
+            )
+            .join(' · ')}
+        </small>
+      )}
       {a.output && <pre>{a.output}</pre>}
       {!run.paused && !run.cancelled && (
         <>
