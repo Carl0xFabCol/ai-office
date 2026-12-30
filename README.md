@@ -1,120 +1,127 @@
 # AI Office V2
 
-Aplicación de escritorio para dirigir entregas de software, configurar flujos de agentes
-y observar sesiones de Claude Code. **Factoría** reúne el diseñador, la ejecución y la
-revisión de cambios. Las cuentas y las claves se gestionan en **Ajustes → Conexiones**.
+[Español](README.es.md)
 
-La única versión mantenida es **V2 (0.2.0)**. Para empezar sin cuentas externas, abre
-**Factoría → Desde cero**. Consulta la [guía de uso](docs/factoria.md) y el
-[plan de evolución](docs/plan-factoria.md).
+A desktop app to manage software deliveries, set up agent workflows and watch Claude Code
+sessions. **Factoría** (Factory) brings together the designer, the execution and the review of
+changes. Accounts and keys are managed in **Ajustes → Conexiones** (Settings → Connections).
+The interface and the detailed documentation are in Spanish.
 
-## Abrir la distribución de Windows
+The only maintained version is **V2 (0.2.0)**. To start without external accounts, open
+**Factoría → Desde cero** (Factory → From scratch). See the [user guide](docs/factoria.md) and the
+[roadmap](docs/plan-factoria.md).
 
-Si tienes la carpeta de distribución, abre `dist/AI Office V2/AI Office V2.exe`. Para llevarla
-a otro equipo, extrae el ZIP completo y conserva las carpetas `node`, `server` y `web` junto
-al ejecutable. También puedes usar `AI Office V2 - Instalador.exe`. Los datos personales
-permanecen en la carpeta de usuario. Los archivos de distribución se excluyen de Git.
+## Opening the Windows distribution
 
-## Requisitos de desarrollo
+If you have the distribution folder, open `dist/AI Office V2/AI Office V2.exe`. To take it to
+another computer, extract the whole ZIP and keep the `node`, `server` and `web` folders next to
+the executable. You can also use `AI Office V2 - Instalador.exe`. Personal data stays in the user
+folder. The distribution files are excluded from Git.
 
-- Node.js 22 o superior
+## Development requirements
+
+- Node.js 22 or later
 - pnpm 10 (`corepack enable`)
 
-## Uso
+## Usage
 
 ```bash
 pnpm install
-pnpm dev        # servicio en http://127.0.0.1:4100 e interfaz en http://127.0.0.1:5173
+pnpm dev        # service at http://127.0.0.1:4100 and interface at http://127.0.0.1:5173
 ```
 
-| Comando              | Qué hace                                        |
-| -------------------- | ----------------------------------------------- |
-| `pnpm dev`           | Arranca servicio e interfaz con recarga en vivo |
-| `pnpm test`          | Tests con Vitest                                |
-| `pnpm lint`          | ESLint                                          |
-| `pnpm typecheck`     | Comprobación de tipos en todos los paquetes     |
-| `pnpm format`        | Formatea con Prettier                           |
-| `pnpm build`         | Compila servicio e interfaz                     |
-| `pnpm desktop:dev`   | Abre la app de escritorio en modo desarrollo    |
-| `pnpm desktop:build` | Genera el instalador de Windows (NSIS)          |
+| Command              | What it does                                      |
+| -------------------- | ------------------------------------------------- |
+| `pnpm dev`           | Starts the service and interface with live reload |
+| `pnpm test`          | Tests with Vitest                                 |
+| `pnpm lint`          | ESLint                                            |
+| `pnpm typecheck`     | Type checking in every package                    |
+| `pnpm format`        | Formats with Prettier                             |
+| `pnpm build`         | Builds the service and interface                  |
+| `pnpm desktop:dev`   | Opens the desktop app in development mode         |
+| `pnpm desktop:build` | Generates the Windows installer (NSIS)            |
 
-## App de escritorio (Windows)
+## Desktop app (Windows)
 
-La app (Tauri 2) muestra el mismo panel en su propia ventana. Reutiliza el servicio del puerto
-4100 si responde con la misma versión. Si el puerto está libre, arranca el servicio incluido
-y lo cierra al salir. Si el puerto está ocupado por otra versión, sal de ella desde la bandeja
-antes de abrir V2. Cerrar la ventana la deja en la bandeja del sistema
-recibiendo eventos; para salir del todo, usa **Salir** en el icono de la bandeja. Solo se abre
-una instancia.
+The app (Tauri 2) shows the same panel in its own window. It reuses the service on port 4100 if it
+answers with the same version. If the port is free, it starts the bundled service and closes it on
+exit. If another version is using the port, quit that one from the tray before opening V2. Closing
+the window leaves the app in the system tray, still receiving events; to quit completely, use
+**Salir** (Quit) on the tray icon. Only one instance can be open.
 
-Para compilarla hacen falta, además de Node y pnpm: Rust (`rustup`, toolchain MSVC), las Build
-Tools de Visual Studio con C++ y WebView2 (viene con Windows 10/11).
+To build it you need, besides Node and pnpm: Rust (`rustup`, MSVC toolchain), the Visual Studio
+Build Tools with C++, and WebView2 (included in Windows 10/11).
 
 ```bash
 pnpm desktop:build
 ```
 
-El instalador queda en
-`apps/desktop/src-tauri/target/release/bundle/nsis/AI Office_0.2.0_x64-setup.exe`. Se instala
-para tu usuario, sin permisos de administrador. Lleva el servicio compilado, la interfaz y una
-copia del Node.js con el que se compiló (para que `better-sqlite3` siempre cuadre). No incluye
-Claude Code: para lanzar sesiones desde el panel usa el que tienes instalado
-(`~/.local/bin/claude.exe` o el del `PATH`).
+The installer is saved to
+`apps/desktop/src-tauri/target/release/bundle/nsis/AI Office_0.2.0_x64-setup.exe`. It installs for
+your user, without administrator rights. It includes the built service, the interface and a copy of
+the Node.js it was built with (so that `better-sqlite3` always matches). It does not include Claude
+Code: to launch sessions from the panel it uses the one you have installed
+(`~/.local/bin/claude.exe` or the one in `PATH`).
 
-En **Ajustes** de la app puedes instalar o quitar los hooks de Claude Code, fijar límites de
-presupuesto, importar el historial y activar el arranque con Windows. El registro del servicio
-queda en `~/.ai-office/desktop-service.log`.
+In the app's **Ajustes** (Settings) you can install or remove the Claude Code hooks, set budget
+limits, import the history and turn on start with Windows. The service log is
+`~/.ai-office/desktop-service.log`.
 
-## Conectar Claude Code
+## Connecting Claude Code
 
 ```bash
-pnpm dev                                          # deja el servicio en marcha
-pnpm hooks:install                                # añade hooks y telemetría a ~/.claude/settings.json
+pnpm dev                                          # keep the service running
+pnpm hooks:install                                # adds hooks and telemetry to ~/.claude/settings.json
 ```
 
-El instalador hace una copia de seguridad de `settings.json`, no toca tus hooks ni tus variables, y
-no redirige una telemetría de logs que ya apunte a otro sitio (usa `--force` para hacerlo). Prueba
-antes con `pnpm hooks:install --dry-run`. Para deshacerlo: `pnpm hooks:uninstall`.
+The installer backs up `settings.json`, does not touch your own hooks or variables, and does not
+redirect log telemetry that already points somewhere else (use `--force` to do so). Try it first
+with `pnpm hooks:install --dry-run`. To undo it: `pnpm hooks:uninstall`.
 
-Reinicia tus sesiones de Claude Code después de instalar y abre http://127.0.0.1:5173. Para ver
-la interfaz sin Claude Code, abre http://127.0.0.1:5173/?demo, que reproduce una sesión de ejemplo.
+Restart your Claude Code sessions after installing and open http://127.0.0.1:5173. To see the
+interface without Claude Code, open http://127.0.0.1:5173/?demo, which replays a sample session.
 
-También puedes instalar o quitar los hooks desde **Ajustes** (con copia de seguridad igual).
+You can also install or remove the hooks from **Ajustes** (with the same backup).
 
-Los datos se guardan en `~/.ai-office/` (token, base SQLite, definiciones e imágenes). Si el servicio
-está apagado, Claude Code sigue funcionando con normalidad.
+Data is stored in `~/.ai-office/` (token, SQLite database, definitions and images). If the service
+is off, Claude Code keeps working as usual.
 
-### Presupuesto e historial
+### Budget and history
 
-- **Presupuesto:** en Ajustes fijas un límite diario y otro por sesión en USD. Al superarlos
-  aparece un aviso ámbar y, en la app de escritorio, una notificación del sistema (una vez por
-  límite). Solo avisa: nunca detiene a los agentes.
-- **Importar historial:** en Ajustes, _Importar sesiones pasadas_ lee los transcripts de
-  `~/.claude/projects/**/*.jsonl` y añade esas sesiones a Sesiones y Consumo. Solo guarda
-  resúmenes por reglas fijas y números (tokens; coste solo si Claude Code lo registró, si no 0).
-  Se puede repetir sin duplicar y salta las sesiones que ya llegaron por los hooks.
+- **Budget:** in Ajustes you set a daily limit and a per-session limit in USD. Going over them
+  shows an amber notice and, in the desktop app, a system notification (once per limit). It only
+  warns: it never stops the agents.
+- **Importing the history:** in Ajustes, _Importar sesiones pasadas_ (Import past sessions) reads
+  the transcripts in `~/.claude/projects/**/*.jsonl` and adds those sessions to Sesiones (Sessions)
+  and Consumo (Usage). It only stores summaries made with fixed rules, and numbers (tokens; cost
+  only if Claude Code recorded it, otherwise 0). You can repeat it without creating duplicates, and
+  it skips the sessions that already arrived through the hooks.
 
-### API local
+### Local API
 
-| Ruta                            | Qué devuelve                                           |
-| ------------------------------- | ------------------------------------------------------ |
-| `GET /health`                   | Estado y versión del servicio                          |
-| `GET /api/factory?view=summary` | Resúmenes y detalle opcional con `&run=ID` (con token) |
-| `GET /api/sessions`             | Sesiones con tokens y coste acumulados                 |
-| `GET /api/sessions/:id/agents`  | Agentes y subagentes de una sesión                     |
-| `GET /api/events`               | Últimos eventos (`?session=` y `?limit=`)              |
-| `GET /api/snapshot`             | Estado inicial de la interfaz                          |
-| `GET /api/live` (WebSocket)     | Estado inicial y después cada evento nuevo             |
-| `GET /api/settings`             | Puerto, carpetas, hooks y presupuesto                  |
-| `PUT /api/settings/budget`      | Cambia los límites de presupuesto                      |
-| `POST /api/settings/hooks`      | Instala o quita los hooks (con token)                  |
-| `POST /api/history/import`      | Importa el historial (con token)                       |
+| Route                           | What it returns                                            |
+| ------------------------------- | ---------------------------------------------------------- |
+| `GET /health`                   | Status and version of the service                          |
+| `GET /api/factory?view=summary` | Summaries, and optional detail with `&run=ID` (with token) |
+| `GET /api/sessions`             | Sessions with accumulated tokens and cost                  |
+| `GET /api/sessions/:id/agents`  | Agents and subagents of a session                          |
+| `GET /api/events`               | Latest events (`?session=` and `?limit=`)                  |
+| `GET /api/snapshot`             | Initial state of the interface                             |
+| `GET /api/live` (WebSocket)     | Initial state, then each new event                         |
+| `GET /api/settings`             | Port, folders, hooks and budget                            |
+| `PUT /api/settings/budget`      | Changes the budget limits                                  |
+| `POST /api/settings/hooks`      | Installs or removes the hooks (with token)                 |
+| `POST /api/history/import`      | Imports the history (with token)                           |
 
-## Estructura
+## Structure
 
 ```
-apps/server      Servicio local (Fastify): recibe eventos, los guarda y los envía a la interfaz
-apps/web         Interfaz (React + Vite)
-apps/desktop     App de escritorio (Tauri 2): ventana, bandeja y servicio acompañante
-packages/shared  Eventos, contratos, validación de flujos y reglas de ejecución
+apps/server      Local service (Fastify): receives events, stores them and sends them to the interface
+apps/web         Interface (React + Vite)
+apps/desktop     Desktop app (Tauri 2): window, tray and companion service
+packages/shared  Events, contracts, workflow validation and execution rules
 ```
+
+## License
+
+[MIT](LICENSE)
